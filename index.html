@@ -4075,6 +4075,29 @@ function colStyles(P) { if (!P) return []; const L = [], m = P.main;
 async function lxGenAuto(im) { const c = aiC(im.width, im.height); c.getContext('2d').drawImage(im, 0, 0); const P = colPal(c); LG.pal = P ? P.cols.slice(0, 5).map(k => k.hex) : []; return colStyles(P); }
 function lxPalChips() { return (LG.pal || []).length ? `<div style="display:flex;gap:6px;align-items:center;margin:4px 0 8px"><small class="mt">Couleurs du produit :</small>${LG.pal.map(h => `<span title="${h}" style="width:22px;height:22px;border-radius:50%;background:${h};border:1px solid #D1D5DB;display:inline-block"></span>`).join('')}</div>` : ''; }
 
+// ===================== 🎨 AFFICHES & MINIATURES → directement dans l'éditeur (Générer) =====================
+// La tuile ouvre l'éditeur avec « Générer » déjà ouvert (photo, textes, couleur, format repris).
+// Ajouts au générateur : style préféré, émoji géant, format A4, « 📦 Tous les formats d'un coup » à l'export.
+const G_STPREF = { pop: ['pop'], luxe: ['luxe'], neon: ['neon'], royal: ['royal'], moderne: ['moderne'], wax: ['wax'], sobre: ['moderne', 'menthe', 'rose'], mini: ['pop', 'couleur'] };
+async function afOpen() { let A = null; try { A = JSON.parse(localStorage.getItem('sp_af') || 'null'); } catch (e) {} A ||= afNew('promo'); af = A;
+  const F = AF_F[A.fmt] || AF_F.post, d = skNewDoc(F.w, F.h); d.name = 'Mon affiche'; await skOpen(d); gen = null; genOpen(true);
+  gen.emo = A.emo || ''; gen.st = A.st || '';
+  if (A.photo) { try { const aid = skAsset(A.photo), cutA = A.cut ? skAsset(A.cut) : null; await skPreload(sk.doc); gen.ph = [{ aid, cutA, kind: 'auto' }]; } catch (e) {} }
+  genForm(); }
+function genExtra() { const g = gen;
+  return `<p class="mt" style="font-weight:700;margin:12px 0 4px">🎨 Style préféré <small style="font-weight:500">(les premières propositions)</small></p><div class="afchips">${[['', '✨ Tous'], ...Object.entries(AF_S).map(([k, s]) => [k, s.n])].map(([k, n]) => `<button type="button" class="${(g.st || '') === k ? 'on' : ''}" onclick="gen.st='${k}';genForm()">${n}</button>`).join('')}</div>
+  <p class="mt" style="font-weight:700;margin:12px 0 4px">😀 Émoji géant <small style="font-weight:500">(idéal pour les miniatures)</small></p><div class="afemo">${AF_EMO.map(e => `<button type="button" class="${(g.emo || '') === e ? 'on' : ''}" onclick="gen.emo='${e}';genForm()">${e || '∅'}</button>`).join('')}</div>`; }
+function gPalPref(L, st) { const want = G_STPREF[st]; if (!want) return L; const pref = L.filter(p => want.includes(p.n)); return pref.length ? [...pref, ...pref, ...pref, ...pref, ...L] : L; }
+function gEmo(d, e) { if (!e) return d; const land = d.w > d.h, u = (land ? d.h : d.w) / 100, s = (land ? 26 : 17) * u; const ph = d.objs.filter(o => o.t === 'img' && o.w && o.h).sort((a, b) => b.w * b.h - a.w * a.h)[0]; // sur le coin de la photo principale (là où il n'y a pas de texte)
+  let x = d.w * 0.14, y = d.h * (land ? 0.2 : 0.1); if (ph && ph.w * ph.h < d.w * d.h * 0.8) { x = Math.max(s * 0.6, ph.x - ph.w * 0.36); y = Math.max(s * 0.6, ph.y - ph.h * 0.36); } else if (ph) { x = d.w * (land ? 0.1 : 0.14); y = d.h * (land ? 0.82 : 0.86); }
+  d.objs.push({ t: 'text', text: e, ff: 'emoji', s, c: '#000', al: 'center', x, y, rot: -0.15, nm: 'Émoji géant' }); return d; }
+function gTag(d, g, rec, P, F) { const { docs, ...keep } = g; d.gm = { rec, P, F, g: JSON.parse(JSON.stringify(keep)), pn: P.n }; return gEmo(d, g.emo); }
+function gSortPref(out, st) { const want = G_STPREF[st]; if (!want) return out; return [...out.filter(d => want.includes(d.gm?.pn)), ...out.filter(d => !want.includes(d.gm?.pn))]; }
+async function skAllFmt() { const G = sk.doc.gm; if (!G) return; closeM(); toast('⏳ Préparation des 4 formats…', 4000); await skFontsLoad(); const files = [], base = (sk.doc.name || 'affiche').replace(/[^a-z0-9]+/gi, '-').slice(0, 30);
+  try { for (const [f, n] of [['story', 'statut'], ['post', 'post'], ['carre', 'carre'], ['yt', 'youtube']]) { const d = gTag(gDoc({ ...G.g, fmt: f }, G.rec, G.P, G.F), { ...G.g, fmt: f }, G.rec, G.P, G.F); d.assets = { ...sk.doc.assets }; await skPreload(d); await skBgPrep(d);
+      const c = document.createElement('canvas'); c.width = d.w; c.height = d.h; skPaint(c.getContext('2d'), d, false); files.push(await new Promise(r => c.toBlob(b => r(new File([b], `${base}-${n}.jpg`, { type: 'image/jpeg' })), 'image/jpeg', 0.93))); }
+    spShare(files, 'Mes affiches – SocialPages', 'Affiches'); } catch (e) { toast('⚠️ ' + (e.message || 'Erreur')); } }
+
 // ===================== ⚡ REÇU RAPIDE (petit commerçant) =====================
 const TIX_ST = { ticket: 'Ticket de caisse', carte: 'Carte couleur', luxe: 'Luxe noir', wax: 'Wax africain' };
 const TIX_COL = ['#16A34A', '#2563EB', '#DC2626', '#7C3AED', '#EA580C', '#0F172A', '#B45309', '#DB2777', '#0891B2', '#CA8A04'];
@@ -4769,7 +4792,7 @@ function afNew(k = 'promo') { const K = AF_K[k]; return { kind: k, st: K.st, col
 function afSaveD() { try { localStorage.setItem('sp_af', JSON.stringify(af)); } catch (e) { try { localStorage.setItem('sp_af', JSON.stringify({ ...af, photo: '', cut: '' })); } catch (er) {} } }
 function afFonts() { if (document.getElementById('affont')) return document.fonts?.ready; const l = document.createElement('link'); l.id = 'affont'; l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Anton&family=Playfair+Display:wght@700;900&display=swap'; document.head.appendChild(l);
   return new Promise(r => { l.onload = () => Promise.all([document.fonts.load('60px Anton'), document.fonts.load('900 60px "Playfair Display"')]).then(r, r); l.onerror = r; setTimeout(r, 4000); }); }
-function afOpen() { toolOpen('afx', '🎨 Affiches & miniatures', "toolClose('afx')"); try { af = JSON.parse(localStorage.getItem('sp_af') || 'null'); } catch (e) {} af ||= afNew(); afFonts()?.then?.(() => afPrev()); afForm(); }
+function afOpenOld() { toolOpen('afx', '🎨 Affiches & miniatures', "toolClose('afx')"); try { af = JSON.parse(localStorage.getItem('sp_af') || 'null'); } catch (e) {} af ||= afNew(); afFonts()?.then?.(() => afPrev()); afForm(); }
 const afIn = (k, label, ph, help) => `<div class="fg"><label>${label}</label><input value="${esc(af.t[k] || '')}" placeholder="${esc(ph || '')}" oninput="af.t['${k}']=this.value;afSaveD();afPrev()">${help ? `<small class="mt">${help}</small>` : ''}</div>`;
 function afForm() {
   const el = $('afx-c'); if (!el) return; const land = AF_F[af.fmt].w > AF_F[af.fmt].h;
@@ -5167,7 +5190,7 @@ async function skDelP(id) { if (!confirm('Supprimer ce projet ?')) return; await
 async function skExport() {
   openM(`<h3>📤 Exporter</h3><p class="mt">${sk.doc.w} × ${sk.doc.h} px</p>
     <div class="grid2"><button class="pill" style="background:#25D366" onclick="skOut('jpg',1)">📤 Partager (image)</button><button class="soft" onclick="skOut('jpg')">⬇️ Image JPG</button></div>
-    <div class="grid2" style="margin-top:8px"><button class="soft" onclick="skOut('png')">⬇️ PNG ${sk.doc.bg.t === 'none' ? '(transparent)' : 'haute qualité'}</button><button class="soft" onclick="skOut('pdf')">🖨️ PDF (imprimeur)</button></div>${sk.doc.set ? `<button class="pill" style="width:100%;margin-top:8px" onclick="sdPdf()">🖨️ PDF de toutes les pages (${sk.doc.set.n})</button>` : ''}${typeof proBtn === 'function' ? proBtn('', 1) : ''}
+    <div class="grid2" style="margin-top:8px"><button class="soft" onclick="skOut('png')">⬇️ PNG ${sk.doc.bg.t === 'none' ? '(transparent)' : 'haute qualité'}</button><button class="soft" onclick="skOut('pdf')">🖨️ PDF (imprimeur)</button></div>${sk.doc.gm ? `<button class="pill" style="width:100%;margin-top:8px;background:#111827" onclick="skAllFmt()">📦 Tous les formats d’un coup (statut, post, carré, YouTube)</button>` : ''}${sk.doc.set ? `<button class="pill" style="width:100%;margin-top:8px" onclick="sdPdf()">🖨️ PDF de toutes les pages (${sk.doc.set.n})</button>` : ''}${typeof proBtn === 'function' ? proBtn('', 1) : ''}
     ${sk.doc.kspec ? `<p class="mt" style="margin-top:10px;font-weight:700">📚 Couverture de livre</p><div class="grid2"><button class="soft" onclick="kcChoose(kcSpecLoad(sk.doc))">🎨 Styles Pro</button><button class="soft" onclick="kmOpen()">📸 Mockup 3D</button></div>` : ''}
     <button class="pill" style="width:100%;margin-top:8px;background:linear-gradient(135deg,#F97316,#DB2777)" onclick="spkOpen()">📦 Pack de vente (Etsy, Gumroad…)</button>${me?.is_admin ? `<button class="pill" style="width:100%;margin-top:8px;background:linear-gradient(135deg,#7C3AED,#DB2777)" onclick="closeM();pvOpen('studio')">🎬 Vidéo promo de ce design</button>` : ''}<button class="soft" style="width:100%;margin-top:8px" onclick="nuOpen()">🖨️ Plusieurs copies par feuille (traits de coupe)</button><button class="soft" style="width:100%;margin-top:8px" onclick="closeM();skPsdOut()">📂 Photoshop PSD (un calque par élément)</button>
     <button class="pbtn gray" onclick="closeM()">Fermer</button>`);
@@ -5282,23 +5305,23 @@ function gDoc(g, rec, P, F) {
   return doc;
 }
 function gMake(g, seed) {
-  const rnd = gRnd(seed), pals = gPal(g.col), hasP = g.ph.length > 0;
+  const rnd = gRnd(seed), pals = gPalPref(gPal(g.col), g.st), hasP = g.ph.length > 0;
   let recs = !hasP ? ['type'] : g.place === 'auto' ? ['top', 'right', 'center', 'polaroid', 'bg', 'split', 'type'] : { top: ['top'], right: ['right'], center: ['center', 'polaroid'], bg: ['bg'], split: ['split'] }[g.place];
   if (hasP && g.place === 'auto' && !g.ph[0].cutA) recs = recs.filter(r => r !== 'type' || rnd() < 0.3);
   const fonts = G_FONT.slice(), out = [], used = new Set();
   for (let i = 0; out.length < 16 && i < 400; i++) {
     const rec = recs[out.length % recs.length], P = pals[Math.floor(rnd() * pals.length)]; let F = fonts[Math.floor(rnd() * fonts.length)]; if (P.serif && rnd() < 0.6) F = G_FONT[2];
-    const key = i < 250 ? rec + P.n : rec + P.n + F.t; if (used.has(key)) continue; used.add(key); out.push(gDoc(g, rec, P, F));
+    const key = i < 250 ? rec + P.n : rec + P.n + F.t; if (used.has(key)) continue; used.add(key); out.push(gTag(gDoc(g, rec, P, F), g, rec, P, F));
   }
-  return out;
+  return gSortPref(out, g.st);
 }
 // --- interface
 function genDefault() {
   const A = (() => { try { return JSON.parse(localStorage.getItem('sp_af') || 'null'); } catch (e) { return null; } })() || afNew('promo');
-  return { kind: A.kind || 'promo', t: { ...A.t }, col: A.col || '#DC2626', fmt: A.fmt === 'a4' ? 'post' : A.fmt || 'post', place: 'auto', qr: !!me?.username, ph: [] };
+  return { kind: A.kind || 'promo', t: { ...A.t }, col: A.col || '#DC2626', fmt: A.fmt || 'post', place: 'auto', qr: !!me?.username, ph: [], emo: A.emo || '', st: A.st || '' };
 }
 function genOpen(fromAf) {
-  gen ||= genDefault(); if (fromAf && af) { gen.kind = af.kind; gen.t = { ...af.t }; gen.col = af.col; gen.fmt = af.fmt === 'a4' ? 'post' : af.fmt; }
+  gen ||= genDefault(); if (fromAf && af) { gen.kind = af.kind; gen.t = { ...af.t }; gen.col = af.col; gen.fmt = af.fmt || 'post'; gen.emo = af.emo || ''; gen.st = af.st || ''; }
   $('skg')?.remove(); document.querySelector('.skmain').insertAdjacentHTML('beforeend', '<div id="skg" class="skg"></div>'); genForm();
 }
 function genClose() { $('skg')?.remove(); }
@@ -5314,7 +5337,7 @@ function genForm() {
     <div class="grid2">${gIn('price', 'Prix', 'ex : 25 $')}${gIn('badge', 'Pastille', 'ex : -30%')}</div>${gIn('cta', 'Appel à l’action', '')}${gIn('contact', 'Contact', '+243…')}
     <label class="afchk"><input type="checkbox" ${g.qr ? 'checked' : ''} onchange="gen.qr=this.checked"> QR code vers ma boutique</label></div>
   <div class="box"><h3 class="cvh">4. Couleur et format</h3><div class="bizcols">${AF_COL.map(c => `<button type="button" class="${g.col === c ? 'on' : ''}" style="background:${c}" onclick="gen.col='${c}';genForm()"></button>`).join('')}</div>
-    <div class="afchips" style="margin-top:10px">${Object.entries(AF_F).filter(([k]) => k !== 'a4').map(([k, f]) => `<button type="button" class="${g.fmt === k ? 'on' : ''}" onclick="gen.fmt='${k}';genForm()"><i style="aspect-ratio:${f.w}/${f.h}"></i>${f.n}</button>`).join('')}</div></div>
+    <div class="afchips" style="margin-top:10px">${Object.entries(AF_F).map(([k, f]) => `<button type="button" class="${g.fmt === k ? 'on' : ''}" onclick="gen.fmt='${k}';genForm()"><i style="aspect-ratio:${f.w}/${f.h}"></i>${f.n}</button>`).join('')}</div>${genExtra()}</div>
   <button class="pill" style="width:100%;padding:16px;font-size:17px;background:linear-gradient(135deg,#7C3AED,#DB2777)" onclick="genRun()">🪄 Générer 16 propositions</button><div style="height:20px"></div>`;
 }
 const skAssetSrc = aid => skImgs[aid]?.src0 || '';
