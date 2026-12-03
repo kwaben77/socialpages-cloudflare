@@ -3640,6 +3640,57 @@ const UGE = (() => { // ---------- le moteur (1080×1920, 30 i/s)
     else if (k === 2) { g.beginPath(); g.arc(120 + t * 30, 300, 260, 0, 7); g.fill(); g.beginPath(); g.arc(W - 100 - t * 30, H - 320, 320, 0, 7); g.fill(); }
     else { g.translate(W / 2, 900); g.rotate(t * .3); for (let i = 0; i < 4; i++) { g.rotate(Math.PI / 2); g.fillRect(260, -30, 900, 60); } }
     g.restore(); }
+  // ===== 🖥️ CARRÉ ET PAYSAGE « PRO » : la vidéo verticale dans une carte + un panneau d'infos qui suit chaque scène
+  function scInfo(x, S) { const o = x.o || {}, f = S.f || {}, strip = v => String(v || '').replace(/\*/g, '').trim(), it = o.item, J = a => (a || []).map(r => typeof r === 'string' ? r.replace(/^\p{Extended_Pictographic}️?\s*/u, '') : strip(r.title || r.t)).filter(Boolean).slice(0, 4).join(' · ');
+    switch (x.type) {
+      case 'vhook': case 'vprod': return { k: o.txt && x.type === 'vhook' ? strip(o.txt) : (o.n || ''), t: it?.name || '', p: it?.price || '', p2: it?.p2 || '' };
+      case 'vlogo': return { k: S.city || '', t: o.brand || S.brand || '' };
+      case 'vtag': case 'vphone': return { k: strip(o.kick), t: strip(o.txt) };
+      case 'vserv': return { k: 'NOS ATOUTS', t: J(o.items) };
+      case 'vclip': return { k: 'EN VRAI', t: strip(o.txt) };
+      case 'mtxt': return { k: '', t: strip(o.txt) };
+      case 'mprod': case 'bprod': return { k: '', t: strip(o.name), p: '' };
+      case 'xhook': return { k: strip(o.sub), t: strip(o.q) };
+      case 'xwho': return { k: 'POUR QUI ?', t: J(o.items) };
+      case 'xprob': return { k: 'LE PROBLÈME', t: strip(o.txt) };
+      case 'xlist': return { k: strip(o.kick) || 'LA LISTE', t: (o.items || []).map(r => (r.ok ? '✓ ' : '✕ ') + strip(r.t)).slice(0, 5).join('\n') };
+      case 'xsol': return { k: 'LA SOLUTION', t: strip(o.name) };
+      case 'xstep': return { k: `ÉTAPE ${(o.i || 0) + 1} / ${o.n || 1}`, t: strip(o.t) };
+      case 'xben': return { k: 'CE QUE VOUS Y GAGNEZ', t: J(o.items) };
+      case 'bx': return { k: strip(o.kicker), t: strip(o.txt) };
+      case 'bprice': return { k: 'PRIX', t: strip(f.name), p: o.price || '' };
+      case 'blist': return { k: strip(o.title), t: J(o.items) };
+      case 'vcta': case 'bcta': case 'mend': case 'xcta': case 'cta': case 'saycta': return { k: 'CONTACT', t: strip(o.line || o.kick || o.slogan) || 'Écrivez-nous sur WhatsApp', cta: 1 };
+      default: return { k: '', t: strip(f.name) || S.brand || '', p: '' }; } }
+  function layWrap(g, t, max) { const out = []; String(t || '').split('\n').forEach(par => { let cur = ''; par.split(/\s+/).filter(Boolean).forEach(w => { const s2 = cur ? cur + ' ' + w : w; if (g.measureText(s2).width > max && cur) { out.push(cur); cur = w; } else cur = s2; }); if (cur) out.push(cur); }); return out; }
+  function layOut(g, ob, t, fmt, sc, S, D) { const CW = g.canvas.width, CH = g.canvas.height, c = S.col || '#2563EB', sq = fmt === '11';
+    // fond : couleur de la marque, lumière qui bouge, petits points
+    const gr = g.createRadialGradient(CW * .3, CH * .35, 40, CW * .45, CH * .5, CW * .9); gr.addColorStop(0, vDarkCol(c).replace('rgb(', 'rgba(').replace(')', ',1)')); gr.addColorStop(1, '#05070D'); g.fillStyle = gr; g.fillRect(0, 0, CW, CH);
+    g.save(); g.globalAlpha = .35; const gl = g.createRadialGradient(CW * (.25 + .08 * Math.sin(t * .4)), CH * .3, 10, CW * .25, CH * .3, CH * .9); gl.addColorStop(0, c); gl.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gl; g.fillRect(0, 0, CW, CH); g.restore();
+    g.save(); g.globalAlpha = .07; g.fillStyle = '#fff'; for (let y = 30; y < CH; y += 46) for (let x = 30; x < CW * .62; x += 46) { g.beginPath(); g.arc(x, y, 2.2, 0, 7); g.fill(); } g.restore();
+    // la carte vidéo
+    const chh = CH - (sq ? 80 : 90), cw = chh * W / H, cx = sq ? CW - cw - 40 : CW * .66 - cw / 2 + 120, cy = (CH - chh) / 2;
+    g.save(); g.translate(cx + cw / 2, cy + chh / 2); g.rotate(sq ? 0 : -.015); g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 60; g.shadowOffsetY = 20; rr(g, -cw / 2, -chh / 2, cw, chh, 34); g.fillStyle = '#000'; g.fill(); g.shadowColor = 'transparent'; rr(g, -cw / 2, -chh / 2, cw, chh, 34); g.clip(); g.drawImage(ob, -cw / 2, -chh / 2, cw, chh); g.restore();
+    g.save(); g.translate(cx + cw / 2, cy + chh / 2); g.rotate(sq ? 0 : -.015); g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 3; rr(g, -cw / 2, -chh / 2, cw, chh, 34); g.stroke(); g.restore();
+    // le panneau d'infos
+    const px = sq ? 48 : 120, pw = (sq ? cx - 40 : cx - 140) - px, k = sq ? .62 : 1; let y = sq ? 70 : 110;
+    const brand = S.brand || '', logo = S.logo; if (logo || brand) { const r = 44 * k + 6; g.save(); g.fillStyle = '#fff'; g.beginPath(); g.arc(px + r, y + r, r, 0, 7); g.fill(); if (logo) { g.beginPath(); g.arc(px + r, y + r, r - 4, 0, 7); g.clip(); const m = (r * 2 - 8) / Math.max(logo.width, logo.height); g.drawImage(logo, px + r - logo.width * m / 2, y + r - logo.height * m / 2, logo.width * m, logo.height * m); } else { g.fillStyle = c; g.font = `900 ${r}px ${F.big}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(vInit(brand), px + r, y + r + 3); } g.restore();
+      g.save(); g.fillStyle = '#fff'; g.font = `900 ${Math.round(40 * k + 6)}px ${F.big}`; g.textBaseline = 'middle'; g.fillText(brand.toUpperCase(), px + r * 2 + 22, y + r - (S.city ? 12 * k : 0), pw - r * 2 - 22); if (S.city) { g.fillStyle = vLight(c); g.font = `600 ${Math.round(26 * k + 4)}px ${F.ui}`; g.fillText('📍 ' + S.city, px + r * 2 + 22, y + r + 28 * k, pw - r * 2 - 22); } g.restore(); y += r * 2 + 50 * k; }
+    // scène en cours (on regroupe les scènes qui disent la même chose)
+    let i = sc.findIndex(x => t >= x.a && t < x.b); if (i < 0) i = sc.length - 1; const info = scInfo(sc[i], S), key = JSON.stringify(info); let i0 = i; while (i0 > 0 && JSON.stringify(scInfo(sc[i0 - 1], S)) === key) i0--;
+    const u = t - sc[i0].a, ke = E.out(P(u, 0, .45)), endA = Math.min(1, Math.max(0, (sc[i].b - t) / .25)), al = ke * (i === sc.length - 1 ? 1 : Math.max(endA, JSON.stringify(scInfo(sc[Math.min(sc.length - 1, i + 1)], S)) === key ? 1 : endA));
+    g.save(); g.globalAlpha = al; g.translate(0, (1 - ke) * 40); const top = y + 40 * k;
+    if (info.k) { g.font = `800 ${Math.round(30 * k + 4)}px ${F.ui}`; try { g.letterSpacing = '5px'; } catch (e) {} const kw = Math.min(pw, g.measureText(info.k.toUpperCase()).width + 40); g.fillStyle = '#FACC15'; rr(g, px, top, kw, 54 * k + 8, 10); g.fill(); g.fillStyle = '#111'; g.textBaseline = 'middle'; g.fillText(info.k.toUpperCase(), px + 20, top + (54 * k + 8) / 2 + 2, kw - 30); try { g.letterSpacing = '0px'; } catch (e) {} y = top + 54 * k + 40 * k; } else y = top;
+    let fs = Math.round(86 * k); g.font = `900 ${fs}px ${F.big}`; let L = layWrap(g, info.t, pw); const maxL = sq ? 6 : 5; while (L.length > maxL && fs > 34) { fs -= 6; g.font = `900 ${fs}px ${F.big}`; L = layWrap(g, info.t, pw); } L = L.slice(0, maxL);
+    g.fillStyle = '#fff'; g.textBaseline = 'top'; L.forEach((l, n) => { g.fillText(l, px, y + n * fs * 1.1, pw); }); y += L.length * fs * 1.1 + 24 * k;
+    if (info.p) { g.font = `900 ${Math.round(70 * k)}px ${F.big}`; const tw = g.measureText(info.p).width + 60 * k; g.fillStyle = c; rr(g, px, y, tw, 100 * k, 50 * k); g.fill(); g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.fillText(info.p, px + 30 * k, y + 52 * k); if (info.p2) { g.fillStyle = 'rgba(255,255,255,.8)'; g.font = `700 ${Math.round(36 * k)}px ${F.ui}`; g.fillText('≈ ' + info.p2, px + tw + 24 * k, y + 52 * k, pw - tw - 24 * k); } }
+    g.restore();
+    // bas : bouton WhatsApp (+ QR en paysage) toujours là
+    const ph = S.f?.phone || '', digits = String(ph).replace(/\D/g, ''); const by = CH - (sq ? 70 : 110) - (sq ? 74 : 110);
+    if (ph) { const pul = info.cta ? 1 + .025 * Math.sin(t * 7) : 1, bh2 = sq ? 74 : 110, fz = sq ? 34 : 50; g.save(); g.font = `900 ${fz}px ${F.big}`; const bw = Math.min(pw - (sq ? 0 : 230), g.measureText('WhatsApp ' + ph).width + 90 * k + 40); g.translate(px + bw / 2, by + bh2 / 2); g.scale(pul, pul); g.shadowColor = 'rgba(37,211,102,.55)'; g.shadowBlur = info.cta ? 40 : 18; g.fillStyle = '#25D366'; rr(g, -bw / 2, -bh2 / 2, bw, bh2, bh2 / 2); g.fill(); g.shadowBlur = 0; g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('WhatsApp ' + ph, 0, 3, bw - 40); g.restore();
+      if (!sq && digits.length >= 8 && typeof skQr === 'function') { const q = skQr('https://wa.me/' + digits); if (q) { const qs = 190, qx = px + pw - qs, qy = by + 110 / 2 - qs / 2 - 20; g.save(); g.fillStyle = '#fff'; rr(g, qx - 12, qy - 12, qs + 24, qs + 24, 16); g.fill(); g.imageSmoothingEnabled = false; g.drawImage(q, qx, qy, qs, qs); g.restore(); g.save(); g.fillStyle = 'rgba(255,255,255,.75)'; g.font = `600 22px ${F.ui}`; g.textAlign = 'center'; g.fillText('Scannez pour écrire', qx + qs / 2, qy + qs + 44); g.restore(); } } }
+    // barre de progression
+    g.save(); const bx = px, bw2 = pw, yy = CH - (sq ? 40 : 60); g.fillStyle = 'rgba(255,255,255,.15)'; rr(g, bx, yy, bw2, 8, 4); g.fill(); g.fillStyle = c === '#000000' ? '#fff' : vLight(c); rr(g, bx, yy, Math.max(8, bw2 * Math.min(1, t / D)), 8, 4); g.fill(); g.restore(); }
   const BST = { light: 'thin', black: 'heavy', warm: 'round', gold: 'serif', brand: 'heavy', navy: 'round' };
   const SC = {
     bx(g, u, d, S, o) { bBg(g, u, S, o); const [, c1, c2] = BCOL[o.bg] || BCOL.light, st = o.st || BST[o.bg]; let y = o.y || (o.small ? 860 : 920);
@@ -3936,9 +3987,7 @@ const UGE = (() => { // ---------- le moteur (1080×1920, 30 i/s)
         finish(g, t, cur.type === 'cta' ? .25 : .38); if (S.look === 'phone') phoneLook(g, t); if (S.caps?.length) caps(g, t, S.caps, { talk: 1650, problem: 1650, reveal: 1760, unbox: 1720, ba: 1500, intro: 1560, item: 1820, review: 1840, reason: 1560, life: 1720, cta: 1730, xhook: 1720, xwho: 1720, xprob: 1760, xlist: 1720, xsol: 1600, xstep: 1790, xben: 1720, xcta: 1500, mtxt: 1720, mprod: 1700, mend: 1620, vprod: 1770, vphone: 1790, vcta: 1640, vserv: 1640 }[cur.type] || 1600);
         g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(0, 0, W, 10); g.fillStyle = '#FACC15'; g.fillRect(0, 0, W * cl(t / D), 10);
         if (S.ai && cur.type !== 'cta') { g.save(); g.globalAlpha = .75; g.font = `600 26px ${F.ui}`; g.fillStyle = 'rgba(0,0,0,.35)'; const tw = g.measureText('Vidéo créée avec l’IA').width + 28; rr(g, 30, 34, tw, 46, 23); g.fill(); g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.fillText('Vidéo créée avec l’IA', 44, 58); g.restore(); } },
-      out(g, t, fmt) { if (fmt !== '11' && fmt !== '169') return this.draw(g, t); ob ||= Object.assign(document.createElement('canvas'), { width: W, height: H }); this.draw(ob.getContext('2d'), t); const CW = g.canvas.width, CH = g.canvas.height, bw = CW + 120, bh = bw * H / W;
-        g.save(); g.filter = 'blur(28px) brightness(0.55) saturate(1.2)'; g.drawImage(ob, 0, 0, W, H, -60, fmt === '11' ? -CW * .4 : (CH - bh) / 2, bw, bh); g.restore(); g.filter = 'none';
-        const ph = CH * .96, pw2 = ph * W / H, x = (CW - pw2) / 2, y = (CH - ph) / 2; g.save(); g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 40; rr(g, x, y, pw2, ph, 28); g.fillStyle = '#000'; g.fill(); g.restore(); g.save(); rr(g, x, y, pw2, ph, 28); g.clip(); g.drawImage(ob, x, y, pw2, ph); g.restore(); },
+      out(g, t, fmt) { if (fmt !== '11' && fmt !== '169') return this.draw(g, t); ob ||= Object.assign(document.createElement('canvas'), { width: W, height: H }); this.draw(ob.getContext('2d'), t); layOut(g, ob, t, fmt, sc, S, D); },
       clipAt(t) { const s = sc.find(x => t >= x.a && t < x.b) || sc[sc.length - 1]; return s.o.m?.v ? { i: s.o.m.v - 1, t: (s.o.m.at0 || 0) + (t - s.a) } : null; } }; }
   // ---------- musique et bruitages (WebAudio : marche hors ligne pour l'export, et en direct pour l'aperçu)
   function audio(C, out, t0, A) { out.gain.value = Math.min(1, out.gain.value * 1.5); const SR = C.sampleRate, noise = (() => { const b = C.createBuffer(1, SR, SR), d = b.getChannelData(0), r = seeded(11); for (let i = 0; i < d.length; i++) d[i] = r() * 2 - 1; return b; })();
