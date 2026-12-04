@@ -3703,11 +3703,50 @@ const UGE = (() => { // ---------- le moteur (1080×1920, 30 i/s)
     bar(mx, CH - 60, mw); }
   function layWrap(g, t, max) { const out = []; String(t || '').split('\n').forEach(par => { let cur = ''; par.split(/\s+/).filter(Boolean).forEach(w => { const s2 = cur ? cur + ' ' + w : w; if (g.measureText(s2).width > max && cur) { out.push(cur); cur = w; } else cur = s2; }); if (cur) out.push(cur); }); return out; }
   // ===== 🗣️ CALAGE PHRASE PAR PHRASE : chaque scène « dit » une phrase ; les scènes muettes rejoignent la phrase d'avant
-  function scSay(x, S) { const o = x.o || {}, f = S.f || {}, st = v => String(v || '').replace(/\*/g, '').trim(), L = a => (a || []).map(r => typeof r === 'string' ? r.replace(/^\p{Extended_Pictographic}️?\s*/u, '') : st(r.title || r.t)).filter(Boolean).join(', '), pr = p => p ? ', ' + ugSayPrice(p) : '', it = o.item;
-    switch (x.type) { case 'vhook': return st(o.txt); case 'vprod': return it ? st(it.name) + pr(it.price) : ''; case 'ddemo': return o.price ? st(o.name) + pr(o.price) : ''; case 'vlogo': return st(o.brand) + (o.city ? ', à ' + o.city : ''); case 'vtag': case 'vphone': case 'mtxt': case 'xprob': case 'bx': case 'ddesc': case 'vclip': return st(o.txt);
-      case 'xhook': return st(o.q); case 'xsol': return o.name ? 'La solution : ' + st(o.name) : ''; case 'mprod': case 'bprod': return st(o.name); case 'vserv': case 'xwho': case 'xben': case 'blist': return L(o.items); case 'xlist': return (o.items || []).filter(r => r.ok).map(r => st(r.t)).join(', ');
-      case 'xstep': return `Étape ${(o.i || 0) + 1} : ${st(o.t)}`; case 'bprice': return pr(o.price).slice(2); case 'mend': return [st(o.brand), st(o.slogan)].filter(Boolean).join('. '); case 'vcta': case 'bcta': case 'xcta': case 'cta': case 'saycta': return st(o.line) || 'Commandez sur WhatsApp';
-      default: { const i = scInfo(x, S); return st(i.t); } } }
+  function scSay(x, S) { const o = x.o || {}, f = S.f || {}, it = o.item,
+      cap = t => { t = String(t || '').replace(/\*/g, '').replace(/[«»]/g, '').replace(/\s*·\s*/g, ', ').replace(/\s*→\s*/g, ' à ').replace(/\s+—\s+/g, ', ').replace(/\s+/g, ' ').replace(/\s+,/g, ',').trim(); return t && t === t.toUpperCase() && /[A-ZÀ-Ü]{2}/.test(t) ? t.charAt(0) + t.slice(1).toLowerCase() : t; },
+      Lt = L => (L || []).map(l => (l.words || []).map(w => w.w).join(' ')).join(' '),
+      pr = (p, old, p2) => [p ? ugSayPrice(p) : '', old ? 'au lieu de ' + ugSayPrice(old) : '', p2 ? 'soit environ ' + ugSayPrice(p2) : ''].filter(Boolean).join(', '),
+      lst = a => (a || []).map(r => typeof r === 'string' ? r.replace(/^\p{Extended_Pictographic}️?\s*/u, '') : [r.title || r.t, r.sub].filter(Boolean).join(', ')).map(cap).filter(Boolean).join(', '),
+      J = (...a) => { const r = a.map(cap).filter(Boolean).map(t => t.replace(/[.,;:]+$/, '')).join(', '); return r.replace(/(whatsapp[^]*?), WhatsApp : /i, '$1, '); }, tel = p => p ? 'WhatsApp : ' + p : '';
+    switch (x.type) {
+      case 'vhook': return J(o.txt, it?.price ? ugSayPrice(it.price) : '');
+      case 'vlogo': return J(o.brand, o.city);
+      case 'vtag': case 'vphone': return J(o.kick, o.txt);
+      case 'vserv': return J(o.kick, lst(o.items));
+      case 'vprod': return it ? J(it.name, pr(it.price, it.old, it.p2)) : '';
+      case 'vclip': return J(o.txt);
+      case 'vcta': return J([o.kick, o.sub].filter(Boolean).join(' '), tel(o.phone), o.city);
+      case 'xhook': return J(o.q, o.sub);
+      case 'xwho': return J(o.kick, lst(o.items));
+      case 'xprob': return J(o.kick, o.txt, lst(o.cons));
+      case 'xlist': return J(o.kick, ...(o.items || []).map(r => cap(r.t) + (r.ok ? '' : (o.miss ? ' : ' + cap(o.miss) : ''))));
+      case 'xsol': return J(o.kick, o.name, o.sub);
+      case 'xstep': return J(`Étape ${(o.i || 0) + 1}`, o.t);
+      case 'xben': return J(o.kick, lst(o.items));
+      case 'xcta': return J(o.line, o.btn);
+      case 'mtxt': return J(o.txt);
+      case 'mprod': case 'bprod': return J(o.name, o.sub);
+      case 'mend': return J(o.brand, o.slogan, tel(o.phone), o.legal);
+      case 'ddesc': return J(o.name, o.txt);
+      case 'ddemo': return J(o.label, o.name, o.price ? pr(o.price, '', o.p2) : '');
+      case 'bx': return J(o.kicker, o.txt, o.small);
+      case 'bprice': return J(pr(o.price, o.old), o.note);
+      case 'blist': return J(o.title, lst(o.items));
+      case 'bcta': return J(o.line, tel(o.phone), o.city);
+      case 'talk': case 'problem': return J(Lt(o.L));
+      case 'reveal': return J(o.tag, f.name || Lt(o.L), o.sub);
+      case 'reason': return J(o.title, o.sub);
+      case 'life': return J(Lt(o.L), o.price ? pr(o.price, o.old) : '');
+      case 'unbox': return J(Lt(o.L), o.sub);
+      case 'ba': return J(Lt(o.L), o.avt, o.apr);
+      case 'intro': return J(Lt(o.L), o.date, o.sub);
+      case 'item': return J(o.item?.name || Lt(o.L), o.item?.price ? pr(o.item.price, o.item.old) : '');
+      case 'review': return J(Lt(o.L), o.who);
+      case 'cta': return J(Lt(o.L), o.deliv, tel(o.phone));
+      case 'say': return J(o.top, o.price ? ugSayPrice(o.price) : '');
+      case 'saycta': return J(o.say, o.price ? ugSayPrice(o.price) : '', tel(o.phone), o.city);
+      default: { const i2 = scInfo(x, S); return J(i2.k, i2.t); } } }
   function scGroups(sc, S) { const G = [], has = g => g.some(k => scSay(sc[k], S)); sc.forEach((x, j) => { const say = scSay(x, S), last = G[G.length - 1]; if (!last) G.push([j]); else if (say && has(last)) G.push([j]); else last.push(j); }); return G; }
   function layOut(g, ob, t, fmt, sc, S, D) { if (S.pres && (S.pres.el || S.pres.im)) return layPres(g, ob, t, fmt, sc, S, D); const CW = g.canvas.width, CH = g.canvas.height, c = S.col || '#2563EB', sq = fmt === '11';
     // fond : couleur de la marque, lumière qui bouge, petits points
@@ -3863,7 +3902,7 @@ const UGE = (() => { // ---------- le moteur (1080×1920, 30 i/s)
         g.save(); g.globalAlpha = Math.min(1, k * 1.3); g.translate(0, (1 - k) * 60); const L = o.det && it.L; if (L) { const hh = w * im.height / im.width, Px = W / 2 + (L.x - .5) * w, Py = 800 + (L.y - .5) * hh, fz = 1 - E.inOut(P(u, .55, 1.05)), z = 1 + .9 * fz, Sx = mix(Px, W / 2, fz), Sy = mix(Py, 800, fz); g.translate(Sx, Sy); g.scale(z, z); g.translate(-Px, -Py); }
         product(g, im, W / 2, 800, w, { refl: 1 }); g.restore(); }
       const kc = E.out(P(u, o.det && it.L ? 1.25 : .55, .55)); if (kc > 0 && (it.name || it.price)) { g.save(); g.globalAlpha = kc; g.translate(0, (1 - kc) * 120); g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `900 78px ${F.big}`;
-        vLines(String(it.name || '').toUpperCase(), 78, 940).slice(0, 2).forEach((l, i) => g.fillText(l, W / 2, 1420 + i * 86, 960)); const py = 1420 + Math.min(2, vLines(String(it.name || '').toUpperCase(), 78, 940).length) * 86 + 40;
+        let nfs = 78, NL = vLines(String(it.name || '').toUpperCase(), nfs, 940); while (NL.length > 3 && nfs > 46) { nfs -= 6; NL = vLines(String(it.name || '').toUpperCase(), nfs, 940); } NL = NL.slice(0, 3); g.font = `900 ${nfs}px ${F.big}`; NL.forEach((l, i) => g.fillText(l, W / 2, 1400 + i * nfs * 1.1, 960)); const py = 1400 + NL.length * nfs * 1.1 + 40;
         if (it.price) { g.font = `900 64px ${F.big}`; const pw = g.measureText(it.price).width + 90; g.fillStyle = c; rr(g, W / 2 - pw / 2, py - 50, pw, 100, 50); g.fill(); g.fillStyle = '#fff'; g.fillText(it.price, W / 2, py + 4); if (it.p2) { g.font = `800 44px ${F.ui}`; g.fillStyle = dk ? '#E2E8F0' : '#334155'; g.fillText('≈ ' + it.p2, W / 2, py + 92, 900); }
           if (it.old) { g.font = `600 42px ${F.ui}`; g.fillStyle = dk ? '#94A3B8' : '#64748B'; const ow = g.measureText(it.old).width, ox = W / 2 + pw / 2 + 30 + ow / 2; g.fillText(it.old, ox, py); g.strokeStyle = '#EF4444'; g.lineWidth = 5; g.beginPath(); g.moveTo(ox - ow / 2 - 6, py + 4); g.lineTo(ox + ow / 2 + 6, py - 6); g.stroke(); } }
         g.restore(); } },
@@ -4354,7 +4393,7 @@ async function ugRec() { if (UG.rec) { UG.rec.stop(); return; } try { const st =
     mr.start(); UG.rec = mr; ugForm(); const sc = UG.voice?.text || ugScript(); UG.recText = sc;
     openM(`<h3>🎙️ Lisez à voix haute</h3><div style="font-size:24px;line-height:1.45;font-weight:700;padding:14px;border-radius:14px;background:#111827;color:#fff;max-height:50vh;overflow:auto">${esc(sc)}</div><p class="mt" style="font-size:12px">Parlez avec le sourire, pas trop vite. Ce texte servira aussi aux sous-titres.</p><button class="pill" style="width:100%;background:#DC2626" onclick="closeM();ugRec()">⏹️ J’ai fini</button>`); } catch (e) { toast('⚠️ Micro non autorisé.'); } }
 function ugScript() { const f = UG.f, R = f.reasons.filter(r => r.title).map(r => r.title.toLowerCase());
-  if (['vitrine', 'explic', 'marque', 'demo'].includes(UG.tpl)) { const P = ugPhrases(); if (P.length) return P.join(' '); }
+  { const P = ugPhrases(); if (P.length) return P.join(' '); }
   if (UG.tpl === 'demo') { const dot = t => String(t || '').trim().replace(/([^.!?…,;:])$/, '$1.'); return [f.name ? dot(f.name) : '', dot(f.desc || f.nameSub), ...f.reasons.filter(r => r.title).map(r => dot(r.title)), f.price ? `Seulement ${ugSayPrice(f.price)}.` : '', 'Commandez sur WhatsApp.'].filter(Boolean).join(' '); }
   if (UG.tpl === 'explic') { const X = xData(f), dot = t => String(t || '').trim().replace(/([^.!?…,;:])$/, '$1.'), st = X.steps.filter(x => x.t); return [dot(X.q), X.on.who && X.who.filter(Boolean).length ? `C’est pour vous si vous êtes : ${X.who.filter(Boolean).map(t => t.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '')).join(', ')}.` : '', X.on.prob ? dot(X.prob) : '', X.on.sol ? `La solution : ${f.name || ugId().name || ''}.` : '', ...(X.on.steps ? st.map((x, i) => `Étape ${i + 1} : ${dot(x.t)}`) : []), X.on.bens ? X.bens.filter(Boolean).map(dot).join(' ') : '', dot(X.cta)].filter(Boolean).join(' '); }
   if (UG.tpl === 'marque') return [...mPhrases(f).filter(x => x.on && x.t).map(x => String(x.t).replace(/\*/g, '').trim().replace(/([^.!?…,;:])$/, '$1.')), ugId().name ? ugId().name + '.' : '', f.slogan ? String(f.slogan).replace(/([^.!?…])$/, '$1.') : ''].filter(Boolean).join(' ');
@@ -4777,8 +4816,9 @@ function ugVoiceSeg(quiet) { const V = UG.voice, P = ugPhrases(), n = P.length; 
   const seg = []; let st = T0; cuts.forEach(c => { seg.push([st, Math.max(st + .1, c.a + .03)]); st = Math.max(c.b - .03, 0); }); seg.push([st, T1 + .05]);
   const sent = String(V.text || '').split(/(?<=[.!?…])\s+/).filter(x => x.trim());
   UG.vseg = { d: V.d, seg, auto, txt: sent.length === n ? sent : null }; if (!quiet) ugForm(); return auto ? n : -n; }
-function ugPlaceBox() { const n = ugPhrases().length, S = UG.vseg && UG.vseg.d === UG.voice?.d && UG.vseg.seg.length === n ? UG.vseg : null; return `<div class="ugwarn" style="background:#ECFDF5;color:#065F46;margin-top:8px">🗣️ <b>Voix calée sur les scènes</b> : ${S ? (S.manual ? `✅ calée à la main (${n} phrases)` : S.auto ? `✅ chaque phrase arrive avec SA scène (${n} phrases)` : '≈ calée à peu près (pauses pas nettes)') : '⚠️ pas calée (la voix part d’un bloc)'}<div class="grid2" style="margin-top:6px"><button type="button" class="soft" style="margin:0" onclick="ugVoiceSeg()">🔄 Caler tout seul</button><button type="button" class="soft" style="margin:0" onclick="ugTapSync()">👆 Taper le rythme</button></div><small style="display:block;margin-top:4px">Astuce : une phrase par scène (bouton 📢 Annonce de la voix de synthèse), avec un point à la fin de chaque phrase.</small></div>`; }
-{ const sv0 = ugSetVoice; ugSetVoice = function (a, sr, text) { sv0(a, sr, text); UG.vseg = null; if (!(UG.lay === 'pres' && UG.pres?.voice)) try { ugVoiceSeg(true); } catch (e) {} }; }
+function ugVoiceStale() { const V = UG.voice; if (!V?.text || !V.fromScript) return false; const a = String(V.text).replace(/\s+/g, ' ').trim(), b = ugPhrases().join(' ').replace(/\s+/g, ' ').trim(); return a !== b; }
+function ugPlaceBox() { const n = ugPhrases().length, S = UG.vseg && UG.vseg.d === UG.voice?.d && UG.vseg.seg.length === n ? UG.vseg : null; return `<div class="ugwarn" style="background:#ECFDF5;color:#065F46;margin-top:8px">🗣️ <b>Voix calée sur les scènes</b> : ${S ? (S.manual ? `✅ calée à la main (${n} phrases)` : S.auto ? `✅ chaque phrase arrive avec SA scène (${n} phrases)` : '≈ calée à peu près (pauses pas nettes)') : '⚠️ pas calée (la voix part d’un bloc)'}${ugVoiceStale() ? '<br><b style="color:#B45309">⚠️ Les textes de la vidéo ont changé depuis la voix : recréez la voix pour qu’elle dise exactement ce qui s’affiche.</b>' : ''}<div class="grid2" style="margin-top:6px"><button type="button" class="soft" style="margin:0" onclick="ugVoiceSeg()">🔄 Caler tout seul</button><button type="button" class="soft" style="margin:0" onclick="ugTapSync()">👆 Taper le rythme</button></div><small style="display:block;margin-top:4px">Astuce : une phrase par scène (bouton 📢 Annonce de la voix de synthèse), avec un point à la fin de chaque phrase.</small></div>`; }
+{ const sv0 = ugSetVoice; ugSetVoice = function (a, sr, text) { sv0(a, sr, text); try { if (UG.voice) UG.voice.fromScript = String(text || '').replace(/\s+/g, ' ').trim() === ugPhrases().join(' ').replace(/\s+/g, ' ').trim(); } catch (e) {} UG.vseg = null; if (!(UG.lay === 'pres' && UG.pres?.voice)) try { ugVoiceSeg(true); } catch (e) {} }; }
 
 // ===== ✕ petit bouton rouge « retirer » sur chaque photo
 function ugX(expr, lab) { return `<span class="ugxbtn" role="button" aria-label="${lab}" title="${lab}" onclick="event.stopPropagation();event.preventDefault();ugStop();${expr};ugForm();toast('🗑️ Retiré',1500)">✕</span>`; }
