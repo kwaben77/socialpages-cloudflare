@@ -16118,7 +16118,7 @@ function qcRGB(c) { c = String(c || '').trim(); let m = c.match(/^#([0-9a-f]{3})
   m = c.match(/rgba?\(([^)]+)\)/i); if (m) { const p = m[1].split(',').map(parseFloat); return [p[0], p[1], p[2], p[3] ?? 1]; } return null; }
 function qcLum(r, g, b) { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); }
 const qcRatio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-const qcTexts = D => D.objs.filter(o => o.t === 'text' && !o.hide && o.ff !== 'emoji' && qcNorm(o.text));
+const qcTexts = D => D.objs.filter(o => o.t === 'text' && !o.hide && !o.deco && (o.op ?? 1) >= 0.35 && o.ff !== 'emoji' && qcNorm(o.text)); // filigranes décoratifs ignorés
 // dessine le fond + les calques dans l'ordre, et garde une « photo » de ce qu'il y a SOUS chaque texte (un seul rendu)
 function qcUnderAll(D, need, k) { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(D.w * k)); c.height = Math.max(1, Math.round(D.h * k)); const x = c.getContext('2d'), keep = window.lxDoc, out = new Map(); window.lxDoc = D;
   try { x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.save(); x.scale(k, k); try { skBgDraw(x, D); } catch (e) {} D.objs.forEach((o, i) => { if (need.has(i)) { x.restore(); out.set(i, x.getImageData(0, 0, c.width, c.height)); x.save(); x.scale(k, k); } try { skObj(x, o); } catch (e) {} }); x.restore(); } catch (e) { console.warn('qc rendu', e); }
@@ -16154,7 +16154,7 @@ function qcRun(D) {
     if (B.x0 < -1 || B.y0 < -1 || B.x1 > D.w + 1 || B.y1 > D.h + 1) add('err', 'bord', `Texte coupé par le bord : ${name}.`, { id: o.id, fixN: 'Ramener dedans', fix: () => qcFitText(D, o, m) });
     else if (B.x0 < m || B.y0 < m || B.x1 > D.w - m || B.y1 > D.h - m) add('warn', 'bord', `Texte trop près du bord : ${name}.`, { id: o.id, fixN: 'Éloigner du bord', fix: () => qcFitText(D, o, m) });
     else if (story && (B.y0 < D.h * 0.06 || B.y1 > D.h * 0.88)) add('warn', 'bord', `En statut / TikTok, les boutons du réseau peuvent cacher : ${name}.`, { id: o.id, fixN: 'Déplacer dans la zone sûre', fix: () => { const b = skBox(o); if (b.y0 < D.h * 0.06) o.y += D.h * 0.06 - b.y0; if (b.y1 > D.h * 0.88) o.y -= b.y1 - D.h * 0.88; } });
-    const small = /^\s*\*/.test(o.text) && !/\*\S[^*]*\*/.test(o.text) ? 1.5 : 2.4; // une condition « *Valable… » peut être plus petite
+    const small = /^\s*[*∗]/.test(o.text) && !/\*\S[^*]*\*/.test(o.text) ? 1.5 : 2.4; // une condition « *Valable… » peut être plus petite
     if (o.s < small * 0.75 * u) add('err', 'taille', `Texte illisible sur téléphone (trop petit) : ${name}.`, { id: o.id, fixN: 'Agrandir', fix: () => { o.s = small * u; qcFitText(D, o, m); } });
     else if (o.s < small * u) add('warn', 'taille', `Texte petit, difficile à lire sur téléphone : ${name}.`, { id: o.id, fixN: 'Agrandir', fix: () => { o.s = small * u; qcFitText(D, o, m); } });
     const C = qcContrast(D, o, i, U, qk); if (C) { const big = o.s >= 5 * u, lim = big ? [1.6, 3] : [2, 3.5];
@@ -16260,6 +16260,75 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 .qcmini{display:inline-block;margin-top:3px;color:#fff;font-weight:800;font-size:11px;border-radius:9px;padding:1px 7px}
 .olbox{background:#F5F3FF;border-radius:12px;padding:6px 8px;margin:6px 0}
 </style>`);
+
+// ===================== 🚗 RECETTES D'AFFICHE PRO : « Fiche produit » et « Offre chiffrée » (c118) =====================
+// Recettes inspirées des bonnes annonces (on copie la méthode, jamais les images ni les logos). « Classique » reste exactement comme avant.
+const LX_REC = { '': ['✨', 'Classique', 'comme avant'], fiche: ['🚗', 'Fiche produit', 'nom géant, détails, carte prix'], offre: ['🔢', 'Offre chiffrée', 'un chiffre fort + sa condition'] };
+function recC(S) { const lt = !!S.lt, bg = lt ? ['#F8FAFC', '#E2E8F0'] : [S.bg[0], S.bg[1]], ink = lt ? '#0F172A' : '#FFFFFF', on = c => (typeof colOn === 'function' ? colOn(c) : '#FFFFFF');
+  const ac = typeof colContrast === 'function' && colContrast(S.a, lt ? '#F1F5F9' : bg[1]) < 3 ? (lt ? (S.dk || '#0F172A') : S.a2 || '#FFFFFF') : S.a; return { lt, bg, ink, ac, band: S.a, onBand: on(S.a), mute: lt ? '#475569' : 'rgba(255,255,255,0.82)' }; }
+function recFit(O, W) { O.filter(o => o.t === 'text' && o.ff !== 'emoji').forEach(o => { try { skMeasure(o); const mw = o._mw || W * 0.9; if (o.w > mw) { o.s *= mw / o.w; skMeasure(o); } if (o._l != null) o.x = o._l + o.w / 2; if (o._r != null) o.x = o._r - o.w / 2; delete o._l; delete o._r; delete o._mw; } catch (e) {} }); }
+function recProd(g, im, D, cx, cy, mw, mh) { let pw = mw, ph = mh; if (im) { const s = Math.min(mw / im.width, mh / im.height); pw = im.width * s; ph = im.height * s; } const aid = 'a' + skId(); D.assets[aid] = g.cut; return { t: 'img', id: skId(), aid, prod: 1, cutout: !g.kept, x: cx, y: cy, w: pw, h: ph, rot: 0, nm: 'Produit', anim: 'zoom' }; }
+// ---------- 🚗 Fiche produit
+async function recFiche(g, S, im) { const F = LX_FMT[g.fmt] || LX_FMT.post, W = F.w, H = F.h, D = skNewDoc(W, H), O = [], add = o => { o.id ||= skId(); o.rot ||= 0; O.push(o); return o; }, C = recC(S), sq = H / W < 1.1, story = H / W > 1.5, m = W * 0.055;
+  D.name = (g.t1 || 'Fiche produit') + ' · Fiche'; D.bg = { t: 'color', a: C.bg[1] }; D.luxC = S.a; D.luxI = 1;
+  const nm2 = [g.t1, g.t2].map(x => String(x || '').trim().toUpperCase()).filter(Boolean), name = nm2.join(' ') || 'PRODUIT', nameT = nm2.length > 1 ? nm2[0] + '\n*' + nm2[1] + '*' : '*' + (nm2[0] || 'PRODUIT') + '*', nL = Math.max(1, nm2.length), brand = String(g.brand || '').trim().toUpperCase(),
+    specs = String(g.specs || '').trim() || (g.adv || []).map(x => String(x || '').trim()).filter(Boolean).slice(0, 3).join(' · '), loc = String(g.loc || '').trim().toUpperCase(), price = String(g.price || '').trim(), old = String(g.old || '').trim();
+  const top = m + (story ? H * 0.05 : 0), k = sq ? 0.82 : 1, bS = W * 0.036 * k, nS = W * (nL > 1 ? 0.13 : 0.16) * k, sS = W * 0.034 * k;
+  const yB = top + bS * 0.6, yN = yB + (brand ? bS * 0.9 : 0) + nS * 0.5 * nL, ySp = yN + nS * 0.5 * nL + sS * 1.1, headB = ySp + (specs ? sS * 1.6 : 0);
+  const cardH = W * (sq ? 0.25 : 0.3), cardB = story ? H * 0.86 : H - m, cardY = cardB - cardH / 2, cardT = cardB - cardH;
+  const pz0 = headB + W * 0.02, pz1 = cardT + cardH * 0.12, P = recProd(g, im, D, W / 2, 0, W * 0.92, Math.max(W * 0.2, pz1 - pz0)); P.y = pz1 - P.h / 2;
+  add({ t: 'fx', k: 'bg', nm: 'Fond', x: W / 2, y: H / 2, w: W, h: H, c: C.bg[0], c2: C.bg[1], c3: S.bg3, vig: C.lt ? 0.1 : 0.55, anim: 'none' });
+  add({ t: 'text', nm: 'Nom en filigrane', deco: 1, text: name.split(' ').sort((a, b) => b.length - a.length)[0], ff: 'Anton', s: Math.min(W * 0.42, H * 0.3), c: C.ink, op: 0.06, al: 'center', lh: 1, x: W / 2, y: P.y - P.h * 0.12, _mw: W * 1.05, anim: 'none' });
+  add({ t: 'shape', k: 'rect', nm: 'Bande diagonale', c: C.band, r: 0, x: W / 2, y: P.y + P.h * 0.12, w: W * 1.7, h: Math.max(P.h * 0.62, W * 0.24), rot: -0.2, anim: 'left' });
+  add({ t: 'fx', k: 'shadow', nm: 'Ombre du produit', ref: P.id, x: P.x, y: P.y, w: P.w, h: P.h, len: 0.16, dir: 0.3, r: 0.02, I: 1, anim: 'none' });
+  add(P);
+  if (brand) add({ t: 'text', nm: 'Marque', text: brand, ff: 'Montserrat', fw: 800, s: bS, c: C.ink, ls: 0.18, al: 'left', lh: 1, x: 0, y: yB, _l: m, _mw: W * 0.6, anim: 'up' });
+  add({ t: 'text', nm: 'Nom du produit', text: nameT, ff: 'Anton', s: nS, c: C.ink, hc: C.ac, al: 'left', lh: 1, x: 0, y: yN, _l: m, _mw: loc ? W * 0.6 : W - 2 * m, anim: 'zoom' });
+  if (specs) add({ t: 'text', nm: 'Détails', text: specs, ff: 'Montserrat', fw: 700, s: sS, c: C.mute, al: 'left', lh: 1.15, x: 0, y: ySp, _l: m, _mw: loc ? W * 0.6 : W - 2 * m, anim: 'up' });
+  if (loc) { const r = W * 0.13 * k, cx = W - m - r, cy = top + r * 0.95, w2 = loc.split(/\s+/), half = Math.ceil(w2.length / 2);
+    add({ t: 'shape', k: 'ellipse', nm: 'Badge local (rond)', c: '#FFFFFF', bc: C.band, bw: 7, shd: 1, x: cx, y: cy, w: r * 2, h: r * 2, anim: 'pop' });
+    add({ t: 'text', nm: 'Badge local', text: w2.slice(0, half).join(' ') + (w2.length > 1 ? '\n*' + w2.slice(half).join(' ') + '*' : ''), ff: 'Montserrat', fw: 900, s: r * 0.26, c: '#0F172A', hc: C.lt ? C.ac : (typeof colContrast === 'function' && colContrast(S.a, '#FFFFFF') >= 3 ? S.a : '#0F172A'), al: 'center', lh: 1.12, x: cx, y: cy, _mw: r * 1.6, anim: 'pop' }); }
+  add({ t: 'shape', k: 'rect', nm: 'Carte prix', c: '#FFFFFF', r: 9, shd: 1, x: W / 2, y: cardY, w: W - 2 * m * 0.7, h: cardH, anim: 'up' });
+  const btnC = typeof colContrast === 'function' && colContrast(S.a, '#FFFFFF') < 2 ? '#0F172A' : S.a, cl = m * 0.7 + W * 0.045, hasBtn = !!String(g.cta || '').trim(), bw = W * 0.38, bh = cardH * 0.36, bx = W - m * 0.7 - W * 0.04 - bw / 2, txW = hasBtn ? bx - bw / 2 - cl - W * 0.03 : W - 2 * cl, pS = cardH * (old ? 0.32 : 0.38);
+  if (g.plab) add({ t: 'text', nm: 'Libellé du prix', text: String(g.plab).toUpperCase(), ff: 'Montserrat', fw: 800, s: cardH * 0.085, c: '#64748B', ls: 0.08, al: 'left', lh: 1, x: 0, y: cardT + cardH * 0.17, _l: cl, _mw: txW, anim: 'up' });
+  if (price) add({ t: 'text', nm: 'Prix', text: price, ff: 'Anton', s: pS, c: '#0F172A', al: 'left', lh: 1, x: 0, y: cardT + cardH * (g.plab ? 0.47 : 0.42), _l: cl, _mw: txW, anim: 'zoom' });
+  if (price) add({ t: 'shape', k: 'rect', nm: 'Trait sous le prix', c: btnC, r: 50, x: cl + W * 0.07, y: cardT + cardH * (g.plab ? 0.69 : 0.66), w: W * 0.14, h: W * 0.011, anim: 'left' });
+  if (old) { const o = add({ t: 'text', nm: 'Ancien prix (barré)', text: old, ff: 'Montserrat', fw: 700, s: cardH * 0.1, c: '#64748B', al: 'left', lh: 1, x: 0, y: cardT + cardH * 0.82, _l: cl, _mw: txW * 0.5, anim: 'up' }); o._strike = 1; }
+  const ct = String(g.contact || '').trim(); if (ct) add({ t: 'text', nm: 'Contact', text: '📞 ' + ct, ff: 'Poppins', fw: 700, s: cardH * 0.085, c: '#334155', al: old ? 'right' : 'left', lh: 1, x: 0, y: cardT + cardH * 0.83, ...(old ? { _r: hasBtn ? bx + bw / 2 : W - cl } : { _l: cl }), _mw: txW, anim: 'up' });
+  if (hasBtn) add({ t: 'shape', k: 'rect', nm: 'Bouton', c: btnC, r: 18, label: String(g.cta).toUpperCase(), lc: typeof colOn === 'function' ? colOn(btnC) : '#FFFFFF', lf: 'Montserrat', ls: bh * 0.3, x: bx, y: cardT + cardH * (ct && !old ? 0.42 : 0.47), w: bw, h: bh, anim: 'pop' });
+  recFit(O, W); O.filter(o => o._strike).forEach(o => { delete o._strike; add({ t: 'shape', k: 'line', nm: 'Barre de l’ancien prix', c: '#DC2626', x: o.x, y: o.y + o.h * 0.02, w: o.w * 1.04, h: Math.max(3, o.s * 0.1), rot: -0.08, anim: 'none' }); });
+  D.objs = O; return D; }
+// ---------- 🔢 Offre chiffrée
+async function recOffre(g, S, im) { const F = LX_FMT[g.fmt] || LX_FMT.post, W = F.w, H = F.h, D = skNewDoc(W, H), O = [], add = o => { o.id ||= skId(); o.rot ||= 0; O.push(o); return o; }, C = recC(S), sq = H / W < 1.1, story = H / W > 1.5, m = W * 0.06;
+  D.name = (g.big || 'Offre') + ' · Offre'; D.bg = { t: 'color', a: C.bg[1] }; D.luxC = S.a; D.luxI = 1;
+  const head = [g.t1, g.t2].map(x => String(x || '').trim()).filter(Boolean).join('\n').toUpperCase() || 'NOTRE OFFRE', big = String(g.big || g.price || '').trim(), bigS = String(g.bigS || '').trim().toUpperCase(), cond = String(g.cond || '').trim(), sub = String(g.sub || '').trim();
+  const top = m + (story ? H * 0.05 : 0), k = sq ? 0.8 : 1, hS = W * (story ? 0.13 : 0.115) * k, nL = head.split('\n').length;
+  add({ t: 'fx', k: 'bg', nm: 'Fond', x: W / 2, y: H / 2, w: W, h: H, c: C.bg[0], c2: C.bg[1], c3: S.bg3, vig: C.lt ? 0.1 : 0.55, anim: 'none' });
+  const yH = top + hS * 0.55 * nL * 1.02 + hS * 0.1; const hd = add({ t: 'text', nm: 'Accroche', text: head, ff: 'Anton', s: hS, c: C.ac, al: 'right', lh: 1.02, x: 0, y: yH, _r: W - m, _mw: W * (sq ? 0.6 : 0.88), anim: 'up' });
+  const subY = yH + hS * 0.55 * nL * 1.02 + W * 0.045; if (sub) add({ t: 'text', nm: 'Sous-titre', text: sub, ff: 'Montserrat', fw: 700, s: W * 0.038 * k, c: C.mute, al: 'right', lh: 1.15, x: 0, y: subY, _r: W - m, _mw: W * 0.6, anim: 'up' });
+  const condY = story ? H * 0.855 : H - m - W * 0.02, ctaH = W * 0.1, hasC = !!String(g.cta || '').trim(), ctaY = condY - W * 0.07 - ctaH / 2, ct = String(g.contact || '').trim();
+  const bw = W * (sq ? 0.32 : 0.44), bh = bw * 0.62, bx = W - m - bw / 2, by = (sq ? subY + W * 0.05 : subY + W * 0.1) + bh / 2 + (sub ? W * 0.03 : 0), sh2 = bigS ? bw * 0.26 : 0;
+  // produit à gauche, il peut passer sous la boîte
+  const pTop = sq ? subY + W * 0.04 : by - bh * 0.2, pBot = (hasC ? ctaY - ctaH / 2 : condY) - W * 0.03, P = recProd(g, im, D, 0, 0, W * (sq ? 0.5 : story ? 0.8 : 0.62), Math.max(W * 0.25, pBot - pTop)); P.x = m + P.w / 2 - W * 0.01; P.y = pBot - P.h / 2;
+  add({ t: 'fx', k: 'halo', nm: 'Halo', ref: P.id, x: P.x, y: P.y, w: P.w, h: P.h, c: S.a, sz: 1.3, ar: 0.9, oy: 0.02, I: C.lt ? 0.5 : 0.9, blend: C.lt ? 'source-over' : 'screen', anim: 'none' });
+  add({ t: 'fx', k: 'shadow', nm: 'Ombre du produit', ref: P.id, x: P.x, y: P.y, w: P.w, h: P.h, len: 0.16, dir: 0.3, r: 0.02, I: 1, anim: 'none' });
+  add(P);
+  if (big) { add({ t: 'shape', k: 'rect', nm: 'Boîte du chiffre', c: S.a, r: 6, shd: 1, x: bx, y: by, w: bw, h: bh, anim: 'pop' });
+    add({ t: 'text', nm: 'Le chiffre', text: big.toUpperCase(), ff: 'Anton', s: bh * 0.66, c: C.onBand, al: 'center', lh: 1, x: bx, y: by, _mw: bw * 0.88, anim: 'zoom' });
+    if (bigS) { add({ t: 'shape', k: 'rect', nm: 'Bande sous le chiffre', c: '#FFFFFF', r: 4, shd: 1, x: bx, y: by + bh / 2 + sh2 / 2 - 2, w: bw * 0.96, h: sh2, anim: 'up' }); add({ t: 'text', nm: 'Sous le chiffre', text: bigS, ff: 'Montserrat', fw: 900, s: sh2 * 0.5, c: '#0F172A', al: 'center', lh: 1, x: bx, y: by + bh / 2 + sh2 / 2 - 2, _mw: bw * 0.88, anim: 'up' }); } }
+  if (hasC) add({ t: 'shape', k: 'rect', nm: 'Bouton', c: C.lt ? '#0F172A' : '#FFFFFF', r: 18, label: String(g.cta).toUpperCase(), lc: C.lt ? '#FFFFFF' : '#0F172A', lf: 'Montserrat', x: W - m - W * 0.22, y: ctaY, w: W * 0.44, h: ctaH, anim: 'pop' });
+  if (ct) add({ t: 'text', nm: 'Contact', text: '📞 ' + ct, ff: 'Poppins', fw: 700, s: W * 0.032, c: C.ink, al: 'right', lh: 1, x: 0, y: ctaY + ctaH / 2 + W * 0.035, _r: W - m, _mw: W * 0.44, anim: 'up' });
+  if (cond) add({ t: 'text', nm: 'Condition', text: '∗' + cond.replace(/^[*∗]\s*/, ''), ff: 'Poppins', fw: 600, s: W * 0.027, c: C.mute, al: 'right', lh: 1.15, x: 0, y: condY + W * 0.01, _r: W - m, _mw: W * 0.86, anim: 'up' });
+  recFit(O, W); D.objs = O; return D; }
+// ---------- branchements : formulaire + fabrication
+(() => {
+  if (typeof lxBuild === 'function') { const b0 = lxBuild; lxBuild = async function (g, st, im) { const S = typeof st === 'object' ? st : (LX_ST[st] || LX_ST.neon); if (g?.rec === 'fiche') return recFiche(g, S, im); if (g?.rec === 'offre') return recOffre(g, S, im); return b0.apply(this, arguments); }; }
+  if (typeof lxGenForm === 'function') { const f0 = lxGenForm; lxGenForm = function (...a) { const r = f0.apply(this, a); try { const box = $('modal-box'), g = LG, inp = (k, label, ph) => `<div class="fg" style="margin:6px 0"><label>${label}</label><input value="${esc(g[k] || '')}" placeholder="${esc(ph || '')}" oninput="LG.${k}=this.value;lxGenSave()"></div>`;
+      const chips = `<p class="mt" style="font-weight:800;margin-top:8px">Mise en page</p><div class="vchips">${Object.entries(LX_REC).map(([k, v]) => `<button type="button" class="${(g.rec || '') === k ? 'on' : ''}" onclick="LG.rec='${k}';lxGenSave();lxGenForm()">${v[0]} ${v[1]}<small style="display:block;font-weight:500;font-size:10px">${v[2]}</small></button>`).join('')}</div>`;
+      let extra = ''; if (g.rec === 'fiche') extra = `<div class="olbox"><p class="mt" style="font-weight:800;margin:2px 0">🚗 Fiche produit</p><small class="mt">Le nom = Titre lignes 1 et 2. Les avantages servent de détails si la ligne « Détails » est vide.</small>${inp('brand', 'Marque (petit, au-dessus du nom)', 'ex : TOYOTA, SAMSUNG… (vrai nom écrit, jamais de logo)')}${inp('specs', 'Ligne de détails', 'ex : 2018 · 85 000 km · Automatique')}<div class="grid2">${inp('plab', 'Au-dessus du prix', 'ex : PRIX À GOMA')}${inp('old', 'Ancien prix (barré)', 'ex : 32 $')}</div>${inp('loc', 'Badge rond local (facultatif)', 'ex : LIVRAISON À GOMA')}<small class="mt">L’ancien prix doit être vrai (le contrôle qualité vous le demandera).</small></div>`;
+      if (g.rec === 'offre') extra = `<div class="olbox"><p class="mt" style="font-weight:800;margin:2px 0">🔢 Offre chiffrée</p><small class="mt">L’accroche = Titre lignes 1 et 2.</small><div class="grid2">${inp('big', 'Le chiffre', 'ex : -30 %, 1+1, 25 $')}${inp('bigS', 'Sous le chiffre', 'ex : SUR TOUT LE STOCK')}</div>${inp('cond', 'Condition (petite ligne honnête)', 'ex : Valable jusqu’au 31/12, dans la limite du stock')}<small class="mt">« Gratuit », « offert » ou une réduction ? Écrivez toujours la condition : c’est plus honnête et plus crédible.</small></div>`;
+      const h = [...box.querySelectorAll('p.mt')].find(p => /^2\. Textes/.test(p.textContent.trim())); if (h) h.insertAdjacentHTML('beforebegin', chips); const st = [...box.querySelectorAll('p.mt')].find(p => /^3\. Style/.test(p.textContent.trim())); if (st && extra) st.insertAdjacentHTML('beforebegin', extra); } catch (e) { console.warn('rec form', e); } return r; }; }
+})();
 
 window.addEventListener('pagehide', () => { if (live) leaveLive(true); });
 
