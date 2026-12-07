@@ -16105,6 +16105,162 @@ function endLive() {
   const d = Math.round((Date.now() - l.t0) / 1000);
   toast(`Live terminé · ${clock(d)} · ${l.max} spectateur${l.max > 1 ? 's' : ''} au maximum`, 5000);
 }
+// ===================== 🛡️ CONTRÔLE QUALITÉ DES AFFICHES + contour autour + occasions + formats d'impression (c117) =====================
+// Règle : une affiche n'est pas « Pro » parce qu'elle sort de l'outil ; elle est Pro si elle passe le contrôle.
+// Contrôles mesurables (contraste, taille, bords, netteté, cadre vide, texte d'exemple…) + contrôles d'honnêteté (à confirmer par le vendeur).
+const QC_SAMPLE_X = ['Votre texte ici', 'MARCHEZ AVEC STYLE', 'Légères et confortables', 'Durables et résistantes'];
+let QC_SAMPLES = null, QC = { last: null }, qcT = 0;
+function qcNorm(t) { return String(t || '').replace(/\*/g, '').replace(/\s+/g, ' ').trim().toLowerCase(); }
+function qcSamples() { if (QC_SAMPLES) return QC_SAMPLES; const S = new Set(QC_SAMPLE_X.map(qcNorm));
+  try { Object.values(AF_K).forEach(K => Object.values(K.t || {}).forEach(v => { if (typeof v === 'string' && v.length > 5 && /\d|📍|\b(Avenue|Salle|Pasteur|Papa|Maman|Himbi|Ihusi|Bisimwa|Kahindo|Toyota)\b/.test(v)) S.add(qcNorm(v)); })); } catch (e) {}
+  return QC_SAMPLES = S; }
+function qcRGB(c) { c = String(c || '').trim(); let m = c.match(/^#([0-9a-f]{3})$/i); if (m) c = '#' + m[1].split('').map(x => x + x).join(''); m = c.match(/^#([0-9a-f]{6})/i); if (m) { const n = parseInt(m[1], 16); return [n >> 16 & 255, n >> 8 & 255, n & 255, 1]; }
+  m = c.match(/rgba?\(([^)]+)\)/i); if (m) { const p = m[1].split(',').map(parseFloat); return [p[0], p[1], p[2], p[3] ?? 1]; } return null; }
+function qcLum(r, g, b) { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); }
+const qcRatio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+const qcTexts = D => D.objs.filter(o => o.t === 'text' && !o.hide && o.ff !== 'emoji' && qcNorm(o.text));
+// dessine le fond + les calques dans l'ordre, et garde une « photo » de ce qu'il y a SOUS chaque texte (un seul rendu)
+function qcUnderAll(D, need, k) { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(D.w * k)); c.height = Math.max(1, Math.round(D.h * k)); const x = c.getContext('2d'), keep = window.lxDoc, out = new Map(); window.lxDoc = D;
+  try { x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.save(); x.scale(k, k); try { skBgDraw(x, D); } catch (e) {} D.objs.forEach((o, i) => { if (need.has(i)) { x.restore(); out.set(i, x.getImageData(0, 0, c.width, c.height)); x.save(); x.scale(k, k); } try { skObj(x, o); } catch (e) {} }); x.restore(); } catch (e) { console.warn('qc rendu', e); }
+  window.lxDoc = keep; return { out, W: c.width, H: c.height }; }
+function qcContrast(D, o, i, U, k) { // rapport de contraste « mauvais cas » (20 % des points les moins lisibles)
+  const tc = qcRGB(o.c) || [255, 255, 255, 1], tl = [qcLum(tc[0], tc[1], tc[2])]; if (o.c2) { const c2 = qcRGB(o.c2); if (c2) tl.push(qcLum(c2[0], c2[1], c2[2])); } if (o.met) tl.splice(0, tl.length, 0.45);
+  const B = skBox(o), bg = qcRGB(o.bg); let L = [];
+  if (bg && bg[3] >= 0.95) L = [qcLum(bg[0], bg[1], bg[2])];
+  else { const I = U.out.get(i); if (!I) return null; const x0 = Math.max(0, B.x0 + B.hw * 0.12), x1 = Math.min(D.w - 1, B.x1 - B.hw * 0.12), y0 = Math.max(0, B.y0 + B.hh * 0.2), y1 = Math.min(D.h - 1, B.y1 - B.hh * 0.2);
+    if (x1 <= x0 || y1 <= y0) return null; const d = I.data, W = U.W;
+    for (let a = 0; a < 14; a++) for (let b = 0; b < 6; b++) { const px = Math.min(W - 1, Math.round((x0 + (x1 - x0) * (a + 0.5) / 14) * k)), py = Math.min(U.H - 1, Math.round((y0 + (y1 - y0) * (b + 0.5) / 6) * k)), j = (py * W + px) * 4;
+      let r = d[j], g = d[j + 1], bl = d[j + 2]; if (bg) { r = r * (1 - bg[3]) + bg[0] * bg[3]; g = g * (1 - bg[3]) + bg[1] * bg[3]; bl = bl * (1 - bg[3]) + bg[2] * bg[3]; } L.push(qcLum(r, g, bl)); } }
+  const R = []; L.forEach(l => tl.forEach(t => R.push(qcRatio(l, t)))); R.sort((a, b) => a - b); let r = R[Math.floor(R.length * 0.2)] || R[0] || 21;
+  const sc = qcRGB(o.sc); if ((o.sw || 0) >= 0.05 && sc && tl.every(t => qcRatio(t, qcLum(sc[0], sc[1], sc[2])) >= 3)) r = Math.max(r, 4.6);
+  if (o.shd || o.fx === 'lift' || o.fx === 'hard') r *= 1.35; else if (o.glow) r *= 1.15; return { r, light: tl[0] > 0.45 }; }
+function qcAlpha(P) { const im = P.aid ? skImgC(P.aid) : null; if (!im) return null; const C = P.crop || { sx: 0, sy: 0, sw: im.width, sh: im.height }, key = [P.aid, C.sx, C.sy, C.sw, C.sh].join('|'); qcAlpha.c ||= {}; if (qcAlpha.c[key]) return qcAlpha.c[key];
+  const n = 64, c = document.createElement('canvas'); c.width = n; c.height = n; const x = c.getContext('2d'); x.drawImage(im, C.sx, C.sy, C.sw, C.sh, 0, 0, n, n); const d = x.getImageData(0, 0, n, n).data, A = new Uint8Array(n * n); for (let i = 0; i < n * n; i++) A[i] = d[i * 4 + 3] > 100 ? 1 : 0; return qcAlpha.c[key] = { A, n }; }
+function qcCover(T, P) { const M = qcAlpha(P); if (!M) return 0; const B = skBox(T), c = Math.cos(-(P.rot || 0)), s = Math.sin(-(P.rot || 0)); let hit = 0, all = 0;
+  for (let a = 0; a < 12; a++) for (let b = 0; b < 5; b++) { const px = B.x0 + (B.x1 - B.x0) * (a + 0.5) / 12, py = B.y0 + (B.y1 - B.y0) * (b + 0.5) / 5, dx = px - P.x, dy = py - P.y; let lx = dx * c - dy * s; const ly = dx * s + dy * c; if (P.flip) lx = -lx;
+    const u = (lx + P.w / 2) / P.w, v = (ly + P.h / 2) / P.h; all++; if (u >= 0 && u < 1 && v >= 0 && v < 1 && M.A[Math.floor(v * M.n) * M.n + Math.floor(u * M.n)]) hit++; }
+  return all ? hit / all : 0; }
+function qcSrcW(o, im) { if (o.crop) return o.crop.sw; if (o.fit === 'cover') { const z = o.z || 1, ar = o.w / o.h; let sw = im.width / z, sh = sw / ar; if (sh > im.height / z) { sh = im.height / z; sw = sh * ar; } return sw; } return im.width; }
+function qcFitText(D, o, m) { m += 2; skMeasure(o); const maxW = D.w - 2 * m; if (o.w > maxW) { o.s = Math.max(6, o.s * maxW / o.w * 0.98); skMeasure(o); } const B = skBox(o); if (B.x0 < m) o.x += m - B.x0; if (B.x1 > D.w - m) o.x -= B.x1 - (D.w - m); if (B.y0 < m) o.y += m - B.y0; if (B.y1 > D.h - m) o.y -= B.y1 - (D.h - m); }
+// ---------- le contrôle
+function qcRun(D) {
+  D = D || sk?.doc; if (!D) return null; const u = Math.min(D.w, D.h) / 100, m = 3 * u, story = D.h / D.w > 1.7, items = [], ok = D.qcOk || {}, add = (lvl, cat, msg, extra = {}) => items.push({ lvl, cat, msg, ...extra });
+  const T = qcTexts(D), all = D.objs.filter(o => !o.hide), txt = [...T.map(o => String(o.text)), ...all.filter(o => (o.t === 'shape' || o.t === 'fx') && (o.label || o.t1 || o.t2)).map(o => [o.label, o.t1, o.t2].filter(Boolean).join(' '))], joined = txt.join(' \n ');
+  // 1. cadres photo vides
+  all.filter(o => o.t === 'img' && !o.aid).forEach(o => add('err', 'photo', 'Cadre photo vide : « Touchez pour mettre une photo » serait visible sur l’affiche.', { id: o.id, fixN: 'Retirer le cadre', fix: () => { D.objs = D.objs.filter(q => q.id !== o.id); } }));
+  // 2. bords, zone sûre, taille, contraste
+  const qk = Math.min(1, 360 / D.w), U = qcUnderAll(D, new Set(T.filter(o => !(qcRGB(o.bg)?.[3] >= 0.95)).map(o => D.objs.indexOf(o))), qk);
+  T.forEach(o => { const i = D.objs.indexOf(o), B = skBox(o), name = '« ' + qcNorm(o.text).slice(0, 28) + (qcNorm(o.text).length > 28 ? '…' : '') + ' »';
+    if (B.x0 < -1 || B.y0 < -1 || B.x1 > D.w + 1 || B.y1 > D.h + 1) add('err', 'bord', `Texte coupé par le bord : ${name}.`, { id: o.id, fixN: 'Ramener dedans', fix: () => qcFitText(D, o, m) });
+    else if (B.x0 < m || B.y0 < m || B.x1 > D.w - m || B.y1 > D.h - m) add('warn', 'bord', `Texte trop près du bord : ${name}.`, { id: o.id, fixN: 'Éloigner du bord', fix: () => qcFitText(D, o, m) });
+    else if (story && (B.y0 < D.h * 0.06 || B.y1 > D.h * 0.88)) add('warn', 'bord', `En statut / TikTok, les boutons du réseau peuvent cacher : ${name}.`, { id: o.id, fixN: 'Déplacer dans la zone sûre', fix: () => { const b = skBox(o); if (b.y0 < D.h * 0.06) o.y += D.h * 0.06 - b.y0; if (b.y1 > D.h * 0.88) o.y -= b.y1 - D.h * 0.88; } });
+    const small = /^\s*\*/.test(o.text) && !/\*\S[^*]*\*/.test(o.text) ? 1.5 : 2.4; // une condition « *Valable… » peut être plus petite
+    if (o.s < small * 0.75 * u) add('err', 'taille', `Texte illisible sur téléphone (trop petit) : ${name}.`, { id: o.id, fixN: 'Agrandir', fix: () => { o.s = small * u; qcFitText(D, o, m); } });
+    else if (o.s < small * u) add('warn', 'taille', `Texte petit, difficile à lire sur téléphone : ${name}.`, { id: o.id, fixN: 'Agrandir', fix: () => { o.s = small * u; qcFitText(D, o, m); } });
+    const C = qcContrast(D, o, i, U, qk); if (C) { const big = o.s >= 5 * u, lim = big ? [1.6, 3] : [2, 3.5];
+      const fix = () => { if (big) { o.sw = Math.max(o.sw || 0, 0.08); o.sc = C.light ? '#000000' : '#FFFFFF'; o.shd = true; } else { o.bg = C.light ? 'rgba(0,0,0,0.6)' : 'rgba(255,255,255,0.88)'; } };
+      if (C.r < lim[0]) add('err', 'contraste', `Texte qui se confond avec le fond : ${name}.`, { id: o.id, fixN: big ? 'Ajouter contour + ombre' : 'Ajouter un fond au texte', fix });
+      else if (C.r < lim[1]) add('warn', 'contraste', `Contraste faible : ${name}.`, { id: o.id, fixN: big ? 'Ajouter contour + ombre' : 'Ajouter un fond au texte', fix }); } });
+  // 2b. deux textes l'un sur l'autre
+  T.forEach((a, i) => T.slice(i + 1).forEach(b => { const A = skBox(a), B = skBox(b), ix = Math.min(A.x1, B.x1) - Math.max(A.x0, B.x0), iy = Math.min(A.y1, B.y1) - Math.max(A.y0, B.y0); if (ix <= 0 || iy <= 0) return; const sm = Math.min((A.x1 - A.x0) * (A.y1 - A.y0), (B.x1 - B.x0) * (B.y1 - B.y0)); if (ix * iy > sm * 0.25 && !ok['ov_' + a.id + b.id]) add('warn', 'cache', `Deux textes se chevauchent : « ${qcNorm(a.text).slice(0, 18)} » et « ${qcNorm(b.text).slice(0, 18)} ».`, { id: b.id, okK: 'ov_' + a.id + b.id, okN: 'C’est voulu' }); }));
+  // 3. texte posé sur le produit / la personne détourée
+  all.forEach((P, pi) => { if (P.t !== 'img' || !P.aid || !(P.cutout || P.prod)) return; T.forEach(o => { if (D.objs.indexOf(o) < pi) return; const f = qcCover(o, P); if (f > 0.3) add('warn', 'cache', `Le texte « ${qcNorm(o.text).slice(0, 24)} » cache une partie ${P.prod ? 'du produit' : 'de la photo détourée'}.`, { id: o.id }); });
+    const B = skBox(P), out = Math.max(0, -B.x0) + Math.max(0, B.x1 - D.w) + Math.max(0, -B.y0) + Math.max(0, B.y1 - D.h); if (out > (B.x1 - B.x0 + B.y1 - B.y0) * 0.15) add('warn', 'bord', `${P.prod ? 'Le produit' : 'La photo détourée'} est coupé(e) par le bord.`, { id: P.id }); });
+  // 4. netteté des photos (agrandies au-delà de leur taille réelle)
+  const K = D.xs || 1; all.forEach(o => { if (o.t !== 'img' || !o.aid) return; const im = skImgC(o.aid); if (!im) return; const up = o.w * K / Math.max(1, qcSrcW(o, im)); if (up > 3) add('err', 'flou', 'Photo très agrandie : elle sera floue.', { id: o.id, fixN: o.fit === 'cover' ? '' : 'Réduire à une taille nette', fix: o.fit === 'cover' ? null : () => { const f = 1.4 / up; o.w *= f; o.h *= f; } }); else if (up > 1.6) add('warn', 'flou', 'Photo agrandie : risque de flou. Une photo plus grande serait plus nette.', { id: o.id, fixN: o.fit === 'cover' ? '' : 'Réduire à une taille nette', fix: o.fit === 'cover' ? null : () => { const f = 1.4 / up; o.w *= f; o.h *= f; } }); });
+  if (D.bg?.t === 'img' && D.bg.aid) { const im = skImgC(D.bg.aid); if (im) { const up = Math.max(D.w / im.width, D.h / im.height) * K; if (up > 1.8) add('warn', 'flou', 'La photo de fond est trop petite pour ce format : elle sera floue.'); } }
+  // 5. lecture : nombre de textes, titre qui domine, polices, appels à l'action, contact
+  if (T.length > 8) add('warn', 'lecture', `Trop de textes (${T.length} blocs). Une affiche efficace en a 3 à 6 : gardez l’essentiel.`);
+  const words = joined.replace(/\*/g, '').split(/\s+/).filter(w => /\w/.test(w)).length; if (words > 70) add('warn', 'lecture', `Beaucoup de mots (${words}). On lit une affiche en 3 secondes : raccourcissez.`);
+  if (T.length >= 3) { const S = T.map(o => o.s).sort((a, b) => b - a), med = S[Math.floor(S.length / 2)]; if (S[0] < med * 1.3) { const top = T.find(o => o.s === S[0]); add('warn', 'lecture', 'Aucun titre ne domine : le message principal doit être nettement plus grand.', { id: top.id, fixN: 'Agrandir le titre', fix: () => { top.s *= 1.35; qcFitText(D, top, m); } }); } }
+  const fonts = new Set(T.map(o => o.ff || 'Arial')); if (fonts.size > 3) add('warn', 'lecture', `Trop de polices (${fonts.size}). 2 ou 3 suffisent pour un rendu pro.`);
+  const cta = T.filter(o => /command|appele|réserv|achet|contact|écri|postul|inscri|venez|order|call|buy|book/i.test(o.text)); if (cta.length > 2) add('warn', 'lecture', `${cta.length} appels à l’action : gardez-en un seul, bien visible.`);
+  const isSale = /(\d[\d\s.,]*\s?(\$|usd|fc|cdf|€|fcfa)\b)|(\$\s?\d)/i.test(joined), hasContact = all.some(o => o.t === 'qr') || /(\d[\s.]*){8,}|whatsapp|wa\.me|@|\.com|\.cd|\/v\//i.test(joined);
+  if (isSale && !hasContact) add('warn', 'contact', 'Il y a un prix mais aucun moyen de vous joindre (téléphone, WhatsApp ou QR).', { fixN: me?.username ? 'Ajouter le QR de ma boutique' : (me?.phone ? 'Ajouter mon numéro' : ''), fix: me?.username || me?.phone ? () => { const s = 18 * u; if (me?.username) D.objs.push({ id: skId(), t: 'qr', url: location.origin + '/v/' + me.username, x: D.w - m - s / 2, y: D.h - m - s / 2, w: s, h: s, rot: 0 }); else D.objs.push({ id: skId(), t: 'text', text: '📞 ' + (typeof fmtPhone === 'function' ? fmtPhone(me.phone) : me.phone), ff: 'Montserrat', fw: 900, s: 4 * u, c: '#FFFFFF', bg: 'rgba(0,0,0,0.6)', al: 'center', lh: 1.1, x: D.w / 2, y: D.h - m - 4 * u, rot: 0 }); } : null });
+  // 6. textes d'exemple oubliés
+  const SM = qcSamples(); T.forEach(o => { if (SM.has(qcNorm(o.text)) && !ok['ex_' + o.id]) add('warn', 'exemple', `Texte d’exemple pas encore changé : « ${qcNorm(o.text).slice(0, 34)} ». Mettez vos vraies informations.`, { id: o.id, okK: 'ex_' + o.id, okN: 'C’est bien mon texte' }); });
+  // 7. honnêteté : le vendeur confirme (l'outil ne peut pas savoir si c'est vrai)
+  const prices = (joined.match(/(\d[\d\s.,]*\s?(\$|usd|fc|cdf|€))|(\$\s?\d[\d.,]*)/gi) || []).length;
+  const H = (key, re, msg, okN) => { if (re.test(joined)) add(ok[key] ? 'ok' : 'ask', 'honnête', msg, { okK: key, okN }); };
+  if (/\b(promo|promotion|soldes?|réduction|rabais|discount|sale)\b/i.test(joined) && !/%/.test(joined) && prices < 2) add(ok.promo ? 'ok' : 'ask', 'honnête', '« PROMO » sans ancien prix ni pourcentage : ajoutez l’ancien prix barré, ou confirmez que la réduction est réelle.', { okK: 'promo', okN: 'La réduction est réelle' });
+  if (/gratuit|offert|\bfree\b/i.test(joined) && !/condition|valable|validit|dans la limite|réservé|jusqu|premiers|à partir de|dès \d|\bpour (les|tout)\b/i.test(joined)) add('warn', 'honnête', 'Offre gratuite sans condition écrite : ajoutez une petite ligne (ex. « *Valable jusqu’au 31/12 »).');
+  H('avis', /★|⭐|\d+\s*avis|avis clients|\d[.,]\d+\s*\/\s*5\b|clients? satisfaits|acheteurs/i, 'Notes ou avis de clients : ils doivent être réels et vérifiables.', 'Ces avis sont réels');
+  H('urg', /stock limité|places limitées|plus que \d|dernières? (pièces|places)|aujourd.hui seulement|jusqu.à épuisement|derniers jours/i, 'Urgence (« stock limité », « places limitées »…) : elle doit être vraie.', 'C’est vrai');
+  if (all.some(o => o.t === 'img' && o.aid && !o.el && !o.prod)) add(ok.pers ? 'ok' : 'ask', 'honnête', 'Si une personne apparaît sur une photo, il faut son accord.', { okK: 'pers', okN: 'J’ai l’accord (ou pas de personne)' });
+  // score
+  const nE = items.filter(i => i.lvl === 'err').length, nW = items.filter(i => i.lvl === 'warn').length, nA = items.filter(i => i.lvl === 'ask').length;
+  const score = Math.max(0, Math.min(100, 100 - nE * 18 - nW * 6 - nA * 3)), st = nE ? 'err' : (score >= 85 && !nA && !items.some(i => i.cat === 'exemple') ? 'ok' : 'warn');
+  return { items, score, st, nE, nW, nA }; }
+const QC_ST = { ok: ['✅', 'Prête — contrôle Pro réussi', '#16A34A'], warn: ['⚠️', 'À revoir', '#D97706'], err: ['❌', 'À corriger avant de publier', '#DC2626'] };
+function qcBadge() { const b = $('sk-qc'); if (!b || !sk?.doc) return; let R; try { R = qcRun(sk.doc); } catch (e) { console.warn('qc', e); return; } QC.last = R; const S = QC_ST[R.st]; b.innerHTML = `${S[0]} ${R.score}`; b.style.background = S[2]; b.title = 'Contrôle qualité : ' + S[1]; }
+function qcSoon() { clearTimeout(qcT); qcT = setTimeout(qcBadge, 700); }
+function qcOpen(fromExp) { if (!sk?.doc) return; const R = QC.last = qcRun(sk.doc), S = QC_ST[R.st], fixes = R.items.filter(i => i.fix && i.lvl !== 'ok').length;
+  const ic = { err: '❌', warn: '⚠️', ask: '❓', ok: '✅' }, cat = { photo: '📷', bord: '📐', taille: '🔠', contraste: '🌓', cache: '🙈', flou: '🔍', lecture: '👀', contact: '📞', exemple: '✏️', 'honnête': '🤝' };
+  const row = (it, i) => `<div class="qcrow qc-${it.lvl}"><div><b>${ic[it.lvl]} ${cat[it.cat] || ''}</b> ${esc(it.msg)}</div><div class="qcbtns">${it.fix ? `<button type="button" class="soft" onclick="qcFix(${i})">🪄 ${esc(it.fixN || 'Corriger')}</button>` : ''}${it.id ? `<button type="button" class="soft" onclick="qcShow('${it.id}')">👁️ Voir</button>` : ''}${it.okK ? `<label class="afchk"><input type="checkbox" ${it.lvl === 'ok' ? 'checked' : ''} onchange="qcOk('${it.okK}',this.checked)"> ${esc(it.okN)}</label>` : ''}</div></div>`;
+  const L = R.items.map((it, i) => [it, i]), grp = (lv, t) => { const g = L.filter(([it]) => lv.includes(it.lvl)); return g.length ? `<p class="mt" style="font-weight:800;margin:10px 0 4px">${t}</p>` + g.map(([it, i]) => row(it, i)).join('') : ''; };
+  openM(`<h3>🛡️ Contrôle qualité</h3><div class="qchead" style="border-color:${S[2]}"><div class="qcscore" style="background:${S[2]}">${R.score}<small>/100</small></div><div><b style="color:${S[2]}">${S[0]} ${S[1]}</b><small>${R.st === 'ok' ? 'Lisible, propre et honnête : vous pouvez publier.' : R.st === 'err' ? 'Des problèmes graves gâcheraient l’affiche.' : 'Quelques points à améliorer ou à confirmer.'}</small></div></div>
+    ${R.items.length ? '' : '<p class="mt">Rien à signaler.</p>'}${grp(['err'], 'À corriger')}${grp(['warn'], 'À améliorer')}${grp(['ask', 'ok'], 'À confirmer (vous seul savez si c’est vrai)')}
+    ${fixes > 1 ? `<button class="pill" style="width:100%;margin-top:10px" onclick="qcFixAll()">🪄 Tout corriger d’un coup (${fixes})</button>` : ''}
+    ${fromExp ? `<button class="soft" style="width:100%;margin-top:8px" onclick="qcGoExport()">📤 Exporter quand même</button>` : `<button class="soft" style="width:100%;margin-top:8px" onclick="closeM();skExport()">📤 Exporter</button>`}
+    <small class="mt" style="display:block;margin-top:8px">Le contrôle mesure la lisibilité, la netteté et l’honnêteté. Il ne remplace pas votre œil : regardez toujours l’affiche en entier avant de publier.</small><button class="pbtn gray" onclick="closeM()">Fermer</button>`); }
+function qcFix(i) { const it = QC.last?.items[i]; if (!it?.fix) return; it.fix(); skCommit(); skPanel(); qcOpen(); toast('🪄 Corrigé', 1200); }
+function qcFixAll() { let L = QC.last?.items || [], top = 0; for (let n = 0; n < 3 && L.some(it => it.fix && it.lvl !== 'ok'); n++) { L.forEach(it => { if (it.fix && it.lvl !== 'ok' && !(it.fixN === 'Agrandir le titre' && top++)) { try { it.fix(); } catch (e) {} } }); L = qcRun(sk.doc).items; } skCommit(); skPanel(); qcOpen(); toast('🪄 Corrections faites — vérifiez le résultat', 2500); }
+function qcOk(k, v) { const D = sk.doc; D.qcOk ||= {}; if (v) D.qcOk[k] = 1; else delete D.qcOk[k]; skSaveSoon?.(); qcOpen(); qcBadge(); }
+function qcShow(id) { closeM(); if (!sk.doc.objs.some(o => o.id === id)) return; sk.sel = id; sk.ms = []; sk.layers = 0; skPanel(); skDraw(); }
+function qcGoExport() { sk._qcPass = 1; closeM(); skExport(); }
+// ---------- branchements (sans toucher au code d'origine)
+(() => {
+  if (typeof skOpen === 'function') { const o0 = skOpen; skOpen = async function (...a) { const r = await o0.apply(this, a); const e = document.querySelector('#skx .skexp'); if (e && !$('sk-qc')) e.insertAdjacentHTML('beforebegin', '<button type="button" id="sk-qc" class="qcbadge" onclick="qcOpen()" title="Contrôle qualité">🛡️</button>'); qcSoon(); return r; }; }
+  if (typeof skHist === 'function') { const h0 = skHist; skHist = function (...a) { const r = h0.apply(this, a); qcSoon(); return r; }; }
+  if (typeof skRestore === 'function') { const r0 = skRestore; skRestore = function (...a) { const r = r0.apply(this, a); qcSoon(); return r; }; }
+  if (typeof skExport === 'function') { const e0 = skExport; skExport = async function (...a) { let R = null; try { R = QC.last = qcRun(sk.doc); } catch (e) {} if (R && R.nE && !sk._qcPass) return qcOpen(1); sk._qcPass = 0; const r = await e0.apply(this, a);
+    if (R) { const S = QC_ST[R.st], h = document.querySelector('#modal-box h3'); if (h && /Exporter/.test(h.textContent)) h.insertAdjacentHTML('afterend', `<button type="button" class="qcline" style="border-color:${S[2]};color:${S[2]}" onclick="qcOpen()">${S[0]} Contrôle qualité : <b>${R.score}/100</b> · ${S[1]}${R.st !== 'ok' ? ' — voir' : ''}</button>`); }
+    return r; }; }
+  if (typeof lxGenGo === 'function') { const g0 = lxGenGo; lxGenGo = async function (...a) { const r = await g0.apply(this, a); try { (window.lxDocs || []).forEach((d, i) => { const R = qcRun(d), S = QC_ST[R.st], im = document.querySelector(`#modal-box img[alt="Proposition ${i + 1}"]`); if (im) im.insertAdjacentHTML('afterend', `<span class="qcmini" style="background:${S[2]}">${S[0]} ${R.score}</span>`); }); const g = document.querySelector('#modal-box h3'); if (g && window.lxDocs?.length) g.insertAdjacentHTML('afterend', '<p class="mt" style="font-size:11px;margin:2px 0">🛡️ Chaque proposition passe le contrôle qualité : seule une note ✅ est « prête ».</p>'); } catch (e) { console.warn('qc lx', e); } return r; }; }
+})();
+// ===================== ✂️ CONTOUR AUTOUR D'UNE PERSONNE / D'UN PRODUIT DÉTOURÉ (style autocollant, avec lueur) =====================
+function olCan(o, im) { const C = o.crop || { sx: 0, sy: 0, sw: im.width, sh: im.height }, L = o.ol, w = o.w, h = o.h, k = Math.min(1, 700 / Math.max(w, h)), t = Math.max(1, (L.w || 3) * Math.min(w, h) / 100), gl = L.gl ? t * 2.2 : 0,
+    key = [o.aid, C.sx, C.sy, C.sw, C.sh, Math.round(w), Math.round(h), L.c, L.w, L.gl ? 1 : 0].join('|'); olCan.c ||= {}; if (olCan.c[key]) return olCan.c[key]; const ks = Object.keys(olCan.c); if (ks.length > 24) delete olCan.c[ks[0]];
+  const cw = Math.max(1, Math.ceil(w * k)), ch = Math.max(1, Math.ceil(h * k)), S = document.createElement('canvas'); S.width = cw; S.height = ch; const sx = S.getContext('2d'); sx.drawImage(im, C.sx, C.sy, C.sw, C.sh, 0, 0, cw, ch); sx.globalCompositeOperation = 'source-in'; sx.fillStyle = L.c || '#fff'; sx.fillRect(0, 0, cw, ch);
+  const tk = t * k, p = Math.ceil(tk + gl * k * 2.2) + 2, O = document.createElement('canvas'); O.width = cw + 2 * p; O.height = ch + 2 * p; const ox = O.getContext('2d');
+  const N = Math.max(16, Math.min(48, Math.round(tk * 2))); for (let r of [tk, tk * 0.6]) for (let a = 0; a < N; a++) ox.drawImage(S, p + Math.cos(a / N * 6.2832) * r, p + Math.sin(a / N * 6.2832) * r);
+  if (gl) { const G = document.createElement('canvas'); G.width = O.width; G.height = O.height; const gx = G.getContext('2d'); gx.shadowColor = L.c || '#fff'; gx.shadowBlur = gl * k; gx.globalAlpha = 0.85; gx.drawImage(O, 0, 0); gx.shadowBlur = 0; gx.globalAlpha = 1; gx.drawImage(O, 0, 0); return olCan.c[key] = { c: G, P: p / k }; }
+  return olCan.c[key] = { c: O, P: p / k }; }
+(() => { if (typeof skObj !== 'function') return; const s0 = skObj; skObj = function (x, o) { if (o && o.t === 'img' && o.ol && o.aid && !o.hide) { const im = skImgC(o.aid); if (im) { try { const R = olCan(o, im); x.save(); x.globalAlpha = o.op ?? 1; x.translate(o.x, o.y); x.rotate(o.rot || 0); if (o.flip) x.scale(-1, 1); x.drawImage(R.c, -o.w / 2 - R.P, -o.h / 2 - R.P, o.w + 2 * R.P, o.h + 2 * R.P); x.restore(); } catch (e) {} } } return s0.apply(this, arguments); }; })();
+const OL_COLS = [['#FFFFFF', 'Blanc'], ['#FACC15', 'Jaune'], ['#111827', 'Noir'], ['#DC2626', 'Rouge'], ['#22D3EE', 'Bleu ciel']];
+function olSet(c) { const o = skSel(); if (!o) return; o.ol = c ? { c, w: o.ol?.w || 3, gl: o.ol?.gl || 0 } : null; if (!c) delete o.ol; skCommit(); skPanel(); }
+function olSet2(k, v, live) { const o = skSel(); if (!o?.ol) return; o.ol = { ...o.ol, [k]: v }; skDraw(); if (!live) { skCommit(); skPanel(); } }
+function olBox(o) { const L = o.ol; return `<div class="olbox"><p class="mt" style="font-weight:700;margin:4px 0">✂️ Contour autour ${o.prod ? 'du produit' : 'de la personne / de l’objet'}</p><div class="sktog"><button type="button" class="${!L ? 'on' : ''}" onclick="olSet('')">Aucun</button>${OL_COLS.map(([c, n]) => `<button type="button" class="${L?.c === c ? 'on' : ''}" onclick="olSet('${c}')"><span style="display:inline-block;width:11px;height:11px;border-radius:50%;background:${c};border:1px solid #9CA3AF;vertical-align:-1px"></span> ${n}</button>`).join('')}<label class="skcp">🎨<input type="color" value="${L?.c && /^#[0-9a-f]{6}$/i.test(L.c) ? L.c : '#ffffff'}" onchange="olSet(this.value)"></label></div>
+  ${L ? `<label class="skrng">Épaisseur<input type="range" min="0.5" max="10" step="0.25" value="${L.w || 3}" oninput="olSet2('w',+this.value,1)" onchange="skCommit()"></label><div class="sktog"><button type="button" class="${L.gl ? 'on' : ''}" onclick="olSet2('gl',${L.gl ? 0 : 1})">✨ Lueur (style affiche d’événement)</button></div>` : ''}<small class="mt">Idéal pour les artistes, orateurs et produits sur une affiche d’événement.</small></div>`; }
+(() => { if (typeof skPanel !== 'function') return; const p0 = skPanel; skPanel = function (...a) { const r = p0.apply(this, a); try { const o = skSel(), P = $('sk-pn'); if (o && o.t === 'img' && o.aid && (o.cutout || o.prod || o.el) && P && !sk.layers && skMs().length < 2) { const hd = P.querySelector('.skph'); if (hd && !P.querySelector('.olbox')) hd.insertAdjacentHTML('afterend', olBox(o)); } } catch (e) {} return r; }; })();
+// ===================== 🎗️ OCCASIONS (modèles originaux en plus — les anciens ne changent pas) =====================
+try { if (typeof AF_K === 'object') Object.assign(AF_K, {
+  memoriam: { n: '🕯️ In memoriam / deuil', st: 'sobre', t: afT_('IN MEMORIAM', 'Papa *Jean Bisimwa*', '1950 – 2026 · Repose en paix', '🕯️ Veillée : vendredi 12/12 dès 18h', '⛪ Messe : samedi 13/12 à 10h', '📍 Domicile familial, Himbi, Goma', '', '', 'La famille remercie pour votre soutien') },
+  merci: { n: '🙏 Remerciements', st: 'sobre', t: afT_('REMERCIEMENTS', '*Merci* du fond du cœur', 'Pour votre présence, vos prières et votre soutien', '', '', '', '', '', 'Que Dieu vous bénisse') },
+  priere: { n: '🙏 Culte / veillée de prière', st: 'royal', t: afT_('VEILLÉE DE PRIÈRE', 'Une nuit avec *Dieu*', 'Louange, adoration et intercession', '📅 Vendredi 19 décembre · 21h', '📍 Église du Lac, Goma', '🎶 Avec la chorale Les Élus', '', '', 'Entrée libre · Venez nombreux') },
+  sport: { n: '⚽ Match / tournoi', st: 'pop', t: afT_('GRAND TOURNOI', 'Coupe de *Noël* 2026', 'Football · 16 équipes', '📅 Du 20 au 28 décembre', '📍 Terrain de l’Unité, Goma', '🏆 Trophée et médailles', '', '', 'Inscrivez votre équipe') },
+  bravo: { n: '🏅 Félicitations / résultats', st: 'royal', t: afT_('FÉLICITATIONS', 'Bravo *Grâce* !', 'Grâce Kahindo, diplômée d’État avec 78 %', '🎓 Complexe scolaire Les Étoiles', '', '', '', '', 'Toute la famille est fière de toi') },
+  sensib: { n: '📣 Sensibilisation', st: 'moderne', t: afT_('SENSIBILISATION', 'Lavons-nous les *mains*', 'Un geste simple qui protège toute la famille', '💧 Avant de manger', '🚻 Après les toilettes', '👶 Avant de s’occuper des enfants', '', '', 'Ensemble, restons en bonne santé') }
+}); QC_SAMPLES = null; } catch (e) { console.warn('occasions', e); }
+// ===================== 🖨️ FORMATS D'IMPRESSION (taille réelle dans le PDF) =====================
+const PR_FMT = { a5: { n: 'Flyer A5', w: 1240, h: 1748, mm: [148, 210] }, a3: { n: 'Affiche A3', w: 2339, h: 3307, mm: [297, 420] }, kak: { n: 'Kakémono 80×200 cm', w: 2000, h: 5000, mm: [800, 2000] }, band: { n: 'Banderole 3×1 m', w: 4800, h: 1600, mm: [3000, 1000] }, cv: { n: 'Carte de visite', w: 1004, h: 650, mm: [85, 55] } };
+function prFmt(k) { const F = PR_FMT[k]; if (!F) return; sk._prK = k; skFormat(F.w, F.h); }
+(() => { if (typeof skFormat === 'function') { const f0 = skFormat; skFormat = async function (w, h) { const k = sk._prK; sk._prK = null; const r = await f0.apply(this, arguments); const D = sk.doc, F = k && PR_FMT[k];
+    if (F) { D.pt = { w: F.mm[0] * 2.8346, h: F.mm[1] * 2.8346, q: 1 }; toast(`🖨️ ${F.n} : le PDF aura la taille réelle (${F.mm[0] / 10} × ${F.mm[1] / 10} cm).`, 3500); } else if (D.pt?.q) delete D.pt; return r; }; }
+  if (typeof skSheet === 'function') { const s0 = skSheet; skSheet = function (k) { const r = s0.apply(this, arguments); if (k === 'fmt') { const g = document.querySelector('#sk-pn .skgrid'), D = sk.doc; if (g) g.insertAdjacentHTML('afterend', `<p class="mt" style="font-weight:800;margin-top:10px">🖨️ Pour l’imprimeur</p><div class="skgrid">${Object.entries(PR_FMT).map(([k2, F]) => `<button type="button" class="${D.w === F.w && D.h === F.h ? 'on' : ''}" onclick="prFmt('${k2}')"><i style="aspect-ratio:${F.w}/${F.h}"></i>${F.n}<small>${F.mm[0] / 10}×${F.mm[1] / 10} cm</small></button>`).join('')}</div><small class="mt">Kakémono et banderole : qualité prévue pour être vue de loin (comme chez les imprimeurs). Exportez en « 🖨️ PDF (imprimeur) ».</small>`); } return r; }; }
+})();
+// ---------- styles
+document.head.insertAdjacentHTML('beforeend', `<style>
+.qcbadge{flex:none;height:36px;min-width:52px;padding:0 9px;border:none;border-radius:18px;background:#374151;color:#fff;font-weight:800;font-size:13px;cursor:pointer;white-space:nowrap}
+.qchead{display:flex;gap:12px;align-items:center;border:2px solid;border-radius:14px;padding:10px;margin:6px 0}.qchead small{display:block;color:#4B5563;font-size:12px;margin-top:2px}
+.qcscore{flex:none;width:62px;height:62px;border-radius:50%;color:#fff;font-weight:900;font-size:22px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}.qcscore small{font-size:10px;font-weight:700;opacity:.9}
+.qcrow{border-radius:10px;padding:8px 10px;margin:5px 0;font-size:13px;background:#F9FAFB;border-left:4px solid #9CA3AF}.qc-err{border-color:#DC2626;background:#FEF2F2}.qc-warn{border-color:#D97706;background:#FFFBEB}.qc-ask{border-color:#2563EB;background:#EFF6FF}.qc-ok{border-color:#16A34A;background:#F0FDF4}
+.qcbtns{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;align-items:center}.qcbtns .soft{padding:6px 10px;font-size:12px;width:auto;margin:0}.qcbtns .afchk{font-size:12px;margin:0}
+.qcline{display:block;width:100%;text-align:left;background:#fff;border:2px solid;border-radius:12px;padding:8px 10px;margin:4px 0 10px;font-size:13px;cursor:pointer}
+.qcmini{display:inline-block;margin-top:3px;color:#fff;font-weight:800;font-size:11px;border-radius:9px;padding:1px 7px}
+.olbox{background:#F5F3FF;border-radius:12px;padding:6px 8px;margin:6px 0}
+</style>`);
+
 window.addEventListener('pagehide', () => { if (live) leaveLive(true); });
 
 boot();
