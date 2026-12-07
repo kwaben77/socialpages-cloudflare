@@ -17079,7 +17079,7 @@ document.head.insertAdjacentHTML('beforeend', `<style>.clgrid{border-collapse:co
 const DC_SAMPLES = [];
 function dcS(t) { DC_SAMPLES.push(t); try { QC_SAMPLE_X.push(t); QC_SAMPLES = null; } catch (e) {} return t; }
 let dcMx; function dcWrapTxt(t, px, wt, ff, maxW) { dcMx ||= document.createElement('canvas').getContext('2d'); dcMx.font = `${wt} ${px}px "${ff}", Arial, sans-serif`; return String(t).split('\n').map(par => { const out = []; let cur = ''; par.split(/\s+/).filter(Boolean).forEach(w => { const tr = cur ? cur + ' ' + w : w; if (dcMx.measureText(tr).width <= maxW || !cur) cur = tr; else { out.push(cur); cur = w; } }); out.push(cur); return out.join('\n'); }).join('\n'); }
-function dcCtx(W, H) { const B = (typeof skBrand === 'function' ? skBrand() : {}) || {}, ac = (B.cols || [])[0] || '#1D4ED8', cc = (a, b) => { try { return colContrast(a, b); } catch (e) { return 5; } }, acT = cc(ac, '#FFFFFF') >= 4.5 ? ac : (() => { let c2 = ac; for (let t = 0.15; t < 0.9 && cc(c2, '#FFFFFF') < 4.5; t += 0.1) { try { c2 = lxMix(ac, '#000000', t); } catch (e) { return '#0F172A'; } } return c2; })(), onAc = cc('#FFFFFF', ac) >= 3 ? '#FFFFFF' : '#0F172A', shop = (me?.shop_name || me?.name || 'Ma boutique').trim(), tel = me?.phone ? (typeof fmtPhone === 'function' ? fmtPhone(me.phone) : me.phone) : '+243 …', web = me?.username ? location.host + '/v/' + me.username : '', today = new Date().toLocaleDateString('fr-FR'), m = W * 0.07, u = Math.min(W, H) / 100;
+function dcCtx(W, H) { const B = (typeof skBrand === 'function' ? skBrand() : {}) || {}, ac = (B.cols || [])[0] || '#1D4ED8', cc = (a, b) => { try { return colContrast(a, b); } catch (e) { return 5; } }, acT = cc(ac, '#FFFFFF') >= 4.5 ? ac : (() => { let c2 = ac; for (let t = 0.15; t < 0.9 && cc(c2, '#FFFFFF') < 4.5; t += 0.1) { try { c2 = lxMix(ac, '#000000', t); } catch (e) { return '#0F172A'; } } return c2; })(), onAc = cc('#FFFFFF', ac) >= 4.5 ? '#FFFFFF' : '#0F172A', shop = (me?.shop_name || me?.name || 'Ma boutique').trim(), tel = me?.phone ? (typeof fmtPhone === 'function' ? fmtPhone(me.phone) : me.phone) : '+243 …', web = me?.username ? location.host + '/v/' + me.username : '', today = new Date().toLocaleDateString('fr-FR'), m = W * 0.07, u = Math.min(W, H) / 100;
   const O = [], add = o => { o.id = skId(); o.rot ||= 0; O.push(o); return o; };
   const T = (text, s, x, y, ex = {}) => add({ t: 'text', text, ff: 'Montserrat', fw: 700, s, c: '#0F172A', hc: acT, al: 'center', lh: 1.25, x, y, ...ex });
   const L = (text, s, left, top, ex = {}) => add({ t: 'text', text, ff: 'Montserrat', fw: 600, s, c: '#0F172A', hc: acT, al: 'left', lh: 1.35, x: left, y: top, _l: left, _t: top, ...ex });
@@ -17137,6 +17137,99 @@ function dcBox() { return `<div class="olbox" id="dc-box" style="margin:4px 0 8p
 // contrôle qualité : bulletin = document de l'école elle-même
 (() => { if (typeof qcRun !== 'function') return; const q0 = qcRun; qcRun = function (D) { const R = q0.apply(this, arguments); try { D = D || sk?.doc; const ok = D?.qcOk || {}; if (!R || D?._qcSub) return R; const all = D.pages ? (pgSync(D), D.pages.flatMap(p => p.objs)) : D.objs;
   if (all.some(o => o.kind === 'bulletin')) { R.items.push({ lvl: ok.bull ? 'ok' : 'ask', cat: 'honnête', msg: 'Bulletin scolaire : seulement par l’école elle-même, avec les vrais points de l’élève.', okK: 'bull', okN: 'Je fais partie de l’école' }); if (!ok.bull) { R.nA++; R.score = Math.max(0, R.score - 3); if (R.st === 'ok') R.st = 'warn'; } } } catch (e) {} return R; }; })();
+
+// ===================== ✍️ MODE « J'ÉCRIS MON PLAN → PRÉSENTATION » + 🪄 CHOIX AUTOMATIQUE DU GRAPHIQUE (c127) =====================
+// Règles simples et expliquées (pas d'intelligence artificielle) : on regarde la forme de ce que la personne a écrit.
+const GM_TIME = /^(jan|f[ée]v|mars?$|avr|mai|juin|juil|ao[uû]|sept?|oct|nov|d[ée]c|lun|mardi|mer|jeu|ven|sam|dim|t[1-4]\b|q[1-4]\b|s\d+\b|semaine|trimestre|ann[ée]e|mois)|^(19|20)\d\d\b|^\d{1,2}[\/.-]\d{1,2}/i;
+function chAuto(R, ser, unit) { const n = R.length, m = Math.max(1, ...R.map(r => r.length - 1)), V = R.map(r => chNum(r[1])), num = V.filter(isFinite), time = R.filter(r => GM_TIME.test(String(r[0]).trim())).length >= Math.max(2, n * 0.6), sum = num.reduce((a, b) => a + b, 0), pct = unit === '%' || R.some(r => /%/.test(String(r[1])));
+  const tgt = (ser || []).slice(1).some(s => /objectif|but|cible|sur|max/i.test(s)) || (m === 2 && R.every(r => chNum(r[2]) >= chNum(r[1]) && isFinite(chNum(r[2]))));
+  if (n === 1 && m === 1) return pct ? ['ring', 'un seul pourcentage → un anneau'] : ['kpi', 'un seul chiffre → un chiffre clé'];
+  if (n <= 3 && m === 2 && tgt && !time) return n === 1 ? ['gauge', 'une valeur et son objectif → une jauge'] : ['progress', 'des valeurs et leurs objectifs → des barres de progression'];
+  if (time) return n >= 4 ? ['line', 'vos libellés sont des périodes (mois, années…) → une courbe montre l’évolution'] : ['bar', 'peu de périodes → des barres'];
+  if (m === 1 && num.length === n && num.every(v => v >= 0) && n <= 6 && (pct ? Math.abs(sum - 100) < 2.5 : false)) return ['pie', 'des parts qui font 100 % → un camembert'];
+  if (m === 1 && n >= 3 && n <= 6 && V.every((v, i) => !i || v < V[i - 1]) && R.some(r => /vu|vue|visite|clic|cliqu|contact|écri|achet|vente|inscri|candidat/i.test(r[0]))) return ['funnel', 'des étapes qui diminuent → un entonnoir'];
+  if (m === 1 && n <= 4 && R.some(r => /[A-Za-z]/.test(String(r[1]).replace(/[$€%]|fc|cdf|usd/gi, '')))) return ['kpi', 'des chiffres de natures différentes → des chiffres clés'];
+  if (m === 1 && n > 5) return ['hbar', 'beaucoup d’éléments à comparer → des barres horizontales (classement)'];
+  if (m === 1 && n <= 4) return ['kpi', 'quelques chiffres importants → des chiffres clés'];
+  return ['bar', m > 1 ? 'plusieurs séries à comparer → des barres groupées' : 'des éléments à comparer → des barres']; }
+function chAutoSel() { const o = skSel(); if (o?.t !== 'chart') return; const { R } = chRows(o), [k, why] = chAuto(R, o.ser, o.unit); o.k = k; o.nm = 'Graphique · ' + CH_K[k][1]; skCommit(); skPanel(); toast(`🪄 ${CH_K[k][0]} ${CH_K[k][1]} : ${why}`, 4500); }
+(() => { if (typeof chPanel !== 'function') return; const p0 = chPanel; chPanel = function (o) { return p0.apply(this, arguments).replace('<div class="fg" style="margin:4px 0;"><label>Titre du graphique', '<button type="button" class="pill" style="width:100%;margin:4px 0;background:linear-gradient(135deg,#7C3AED,#DB2777)" onclick="chAutoSel()">🪄 Choisir le bon graphique pour moi</button><div class="fg" style="margin:4px 0;"><label>Titre du graphique'); }; })();
+// ---------- le plan → des pages
+const GM_EX = `# Boutique Grâce
+Mode et chaussures à Goma
+
+## Qui sommes-nous ?
+Nous vendons des vêtements et des chaussures de qualité, à prix juste, avec livraison dans toute la ville depuis 2019.
+
+## Comment commander
+1. Choisissez votre article
+2. Écrivez-nous sur WhatsApp
+3. Payez par Mobile Money
+4. Recevez en 24 h
+
+## Nos ventes
+Janvier: 1200
+Février: 950
+Mars: 1400
+Avril: 1650
+
+## Nos chiffres
+Clients: 1 200
+Années: 7
+Quartiers livrés: 12
+
+## Notre histoire
+2019: Ouverture au marché
+2021: Première boutique
+2024: Livraison à domicile
+2026: Ouverture à Bukavu
+
+## Nos formules
+Formule | Simple | Premium
+Livraison | ✗ | ✓
+Retouches | ✗ | ✓
+Prix | 0 $ | 5 $
+
+## Contact`;
+function gmParse(txt) { const S = []; let cur = null; String(txt || '').replace(/\r/g, '').split('\n').forEach(l => { const t = l.trim(); if (/^#\s+/.test(t)) { cur = { lv: 1, title: t.replace(/^#\s+/, ''), lines: [] }; S.push(cur); } else if (/^##\s+/.test(t)) { cur = { lv: 2, title: t.replace(/^##\s+/, ''), lines: [] }; S.push(cur); } else if (t) { if (!cur) { cur = { lv: 2, title: '', lines: [] }; S.push(cur); } cur.lines.push(t); } }); return S; }
+function gmKind(s) { const L = s.lines, t = s.title;
+  if (s.lv === 1) return ['cover'];
+  if (/^(contact|merci|nous joindre|contactez)/i.test(t)) return ['end'];
+  if (!L.length) return ['title'];
+  if (L.length >= 2 && L.every(l => /\|/.test(l))) { const rows = L.map(l => l.split(/\s*\|\s*/)); return rows.slice(1).some(r => r.slice(1).some(c => /^(✓|✗|oui|non|x|-)$/i.test(c.trim()))) ? ['compare', rows] : ['table', rows]; }
+  const kv = L.map(l => l.match(/^[-•*]?\s*([^:=]{1,40})\s*[:=]\s*(.+)$/)); if (kv.every(Boolean) && L.length >= 1) { const rows = kv.map(m => [m[1].trim(), m[2].trim()]), allNum = rows.every(r => isFinite(chNum(r[1])) && !/[A-Za-zÀ-ÿ]{4,}/.test(r[1].replace(/fc|cdf|usd/gi, ''))), timeL = rows.filter(r => GM_TIME.test(r[0])).length >= rows.length * 0.6;
+    if (!allNum && timeL) return ['timeline', rows.map(r => [r[0], r[1]])]; if (allNum) return ['chart', rows]; return ['kpi', rows]; }
+  const num = L.every(l => /^\d+[.)]\s+/.test(l)), bul = L.every(l => /^[-•*]\s+/.test(l)); if (num) return ['steps', L.map(l => [l.replace(/^\d+[.)]\s+/, '')])]; if (bul) return ['bullets', L.map(l => l.replace(/^[-•*]\s+/, ''))];
+  return ['text', L.join('\n')]; }
+function gmBuild(txt, fmt) { const [W, H, pt] = DC_FMT[fmt] || DC_FMT['16:9'], c = dcCtx(W, H), { m, T, L, P, box, chart, diag, tab, page } = c, land = W > H * 1.15, pages = [], S = gmParse(txt), head = (t) => { box(0, 0, W, H * 0.02, c.ac, 0); L(t, W * (land ? 0.035 : 0.05), m, H * (land ? 0.08 : 0.05), { fw: 900 }); }, top = H * (land ? 0.24 : 0.17), bot = H - m;
+  S.forEach((s, idx) => { const [k, data] = gmKind(s);
+    if (k === 'cover') { if (land) { box(0, 0, W * 0.42, H, c.ac, 0); L(dcWrapTxt(s.title, W * 0.042, 900, 'Montserrat', W * 0.34), W * 0.042, m * 0.8, H * 0.34, { fw: 900, c: c.onAc }); if (s.lines[0]) L(dcWrapTxt(s.lines.join('\n'), W * 0.022, 700, 'Montserrat', W * 0.44), W * 0.022, W * 0.48, H * 0.42, { fw: 700 }); L(c.today, W * 0.016, W * 0.48, H * 0.62, { c: '#64748B' }); }
+      else { box(0, 0, W, H * 0.55, c.ac, 0); T(dcWrapTxt(s.title, W * 0.075, 900, 'Montserrat', W * 0.84), W * 0.075, W / 2, H * 0.3, { fw: 900, c: c.onAc }); if (s.lines[0]) T(dcWrapTxt(s.lines.join('\n'), W * 0.032, 700, 'Montserrat', W * 0.84), W * 0.032, W / 2, H * 0.68, { fw: 700 }); } }
+    else if (k === 'end') { box(0, 0, W, H, c.ac, 0); T(s.title.match(/merci/i) ? '*' + s.title + '*' : '*Merci !*', W * (land ? 0.065 : 0.1), W / 2, H * 0.38, { fw: 900, c: c.onAc, hc: c.onAc === '#FFFFFF' ? '#FDE047' : '#FFFFFF' }); T((s.lines.length ? s.lines.join('\n') + '\n' : '') + `📞 ${c.tel}${c.web ? '\n🌐 ' + c.web : ''}`, W * (land ? 0.022 : 0.04), W / 2, H * 0.6, { fw: 700, c: c.onAc }); }
+    else if (k === 'title') { box(0, 0, W, H * 0.02, c.ac, 0); T(s.title, W * (land ? 0.05 : 0.07), W / 2, H * 0.45, { fw: 900 }); }
+    else { head(s.title); const bw = W - 2 * m, bh = bot - top;
+      if (k === 'text') P(data, W * (land ? 0.022 : 0.036), m, top, land ? W * 0.62 : bw);
+      if (k === 'bullets') L(dcWrapTxt(data.map(t => '• ' + t).join('\n'), W * (land ? 0.024 : 0.038), 600, 'Montserrat', bw), W * (land ? 0.024 : 0.038), m, top, { lh: 1.7 });
+      if (k === 'steps') diag('steps', m, top, bw, bh, { title: '', data, lay: land && data.length <= 5 ? 'arrow' : 'v' });
+      if (k === 'timeline') diag('timeline', m, top, bw, bh, { title: '', data: data.map(r => [r[0], r[1], '']), lay: land ? 'h' : 'v' });
+      if (k === 'compare') diag('compare', m, top, bw, bh, { title: '', data, hl: data[0].length > 2 ? data[0].length - 1 : 0 });
+      if (k === 'table') tab(data, m, top, bw, Math.min(bh / data.length, H * 0.09));
+      if (k === 'kpi') chart('kpi', m, top, bw, bh, { title: '', data: data.map(r => [r[0], r[1], '']) });
+      if (k === 'chart') { const rows = data.map(r => [r[0], r[1]]), unit = (rows.map(r => clUnit ? clUnit(r[1]) : '').find(Boolean) || ''), [ck] = chAuto(rows, [s.title], unit === '%' ? '%' : ''); chart(ck, m, top, bw, bh, { title: '', ser: [s.title], hd: '', data: rows.map(r => [r[0], ck === 'kpi' ? r[1] : String(chNum(r[1]))]), unit: unit && unit !== '%' ? unit : (/%/.test(rows[0][1]) ? '%' : ''), tpl: undefined }); } }
+    pages.push(page()); });
+  const D = skNewDoc(W, H); D.name = (S.find(s => s.lv === 1)?.title || 'Présentation').slice(0, 40); if (pt) D.pt = pt; if (!pages.length) pages.push(page()); D.pages = pages; D.pi = 0; D.objs = pages[0].objs; D.bg = pages[0].bg;
+  pages.forEach(p => p.objs.forEach(o => { if (o.t === 'chart' || o.t === 'diag') delete o.tpl; })); return D; }
+let gmFmt = '16:9';
+function gmOpen() { let t = ''; try { t = localStorage.getItem('sp_gm_txt') || ''; } catch (e) {} openM(`<h3>✍️ J’écris mon plan → présentation</h3><p class="mt" style="font-size:12px">Écrivez simplement : <b># Titre</b> pour la couverture, <b>## Titre</b> pour chaque page. SocialPages choisit la bonne mise en page :</p>
+  <div class="gmhelp"><span>texte → <b>paragraphe</b></span><span>- point → <b>liste</b></span><span>1. étape → <b>étapes</b></span><span>Mois: 1200 → <b>graphique</b> choisi pour vous</span><span>Clients: 1 200 → <b>chiffres clés</b></span><span>2019: Ouverture → <b>frise</b></span><span>A | B | C → <b>tableau</b> (✓ ✗ → <b>comparaison</b>)</span><span>## Contact → <b>page Merci</b></span></div>
+  <textarea id="gm-txt" rows="14" style="width:100%;box-sizing:border-box;font:13px/1.45 ui-monospace,Menlo,monospace;padding:10px;border-radius:12px;border:1.5px solid #D1D5DB" placeholder="# Titre de ma présentation">${esc(t)}</textarea>
+  <div style="display:flex;gap:6px;margin:6px 0"><button type="button" class="soft" style="flex:1;margin:0" onclick="$('gm-txt').value=GM_EX">📄 Mettre un exemple</button><button type="button" class="soft" style="flex:1;margin:0" onclick="$('gm-txt').value=''">🧹 Vider</button></div>
+  <p class="mt" style="font-weight:700">Format</p><div class="sktog">${[['16:9', '📽️ Présentation 16:9'], ['4:5', '🖼️ Carrousel 4:5'], ['A4', '📄 Document A4']].map(([k, n]) => `<button type="button" class="${gmFmt === k ? 'on' : ''}" onclick="gmFmt='${k}';this.parentNode.querySelectorAll('button').forEach(b=>b.classList.remove('on'));this.classList.add('on')">${n}</button>`).join('')}</div>
+  <button class="pill" style="width:100%;margin-top:10px;background:linear-gradient(135deg,#7C3AED,#DB2777)" onclick="gmGo()">✨ Créer les pages</button><small class="mt" style="display:block;margin-top:6px">Honnête : c’est une mise en page automatique à partir de VOTRE texte (l’outil n’invente pas de contenu). Tout reste modifiable ensuite.</small><button class="pbtn gray" onclick="closeM()">Fermer</button>`); }
+async function gmGo() { const t = $('gm-txt')?.value || ''; if (!/\S/.test(t)) return toast('Écrivez d’abord votre plan (ou touchez « Mettre un exemple »).', 3000); try { localStorage.setItem('sp_gm_txt', t); } catch (e) {} closeM(); await skSave(); let D; try { D = gmBuild(t, gmFmt); } catch (e) { console.warn('plan', e); return toast('😕 ' + (e.message || e), 4000); }
+  sk.doc = D; sk.sel = null; sk.ms = []; sk.hist = []; skHist(true); $('sk-name').value = D.name; await skPreload(D); try { await skBgPrep(D); } catch (e) {} skFit(); skPanel(); for (const kk in pgThumbC) delete pgThumbC[kk]; pgH = -1; if (D.pages.length < 2) { D.pages = undefined; delete D.pi; } pgBar(); toast(`✨ ${pgN(D)} page${pgN(D) > 1 ? 's' : ''} créée${pgN(D) > 1 ? 's' : ''} à partir de votre plan`, 3500); }
+(() => { if (typeof skSheet !== 'function') return; const s0 = skSheet; skSheet = function (k) { const r = s0.apply(this, arguments); if (k === 'tpl') { const b = $('dc-box'); if (b && !$('gm-btn')) b.insertAdjacentHTML('afterbegin', '<button id="gm-btn" type="button" class="pill" style="width:100%;margin:2px 0 8px;background:linear-gradient(135deg,#7C3AED,#DB2777)" onclick="gmOpen()">✍️ J’écris mon plan → présentation <small style="display:block;font-weight:500;font-size:11px">comme Gamma : les pages se font toutes seules</small></button>'); } return r; }; })();
+document.head.insertAdjacentHTML('beforeend', `<style>.gmhelp{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 8px}.gmhelp span{background:#F5F3FF;border-radius:8px;padding:3px 7px;font-size:11px;color:#4C1D95}</style>`);
 
 window.addEventListener('pagehide', () => { if (live) leaveLive(true); });
 
