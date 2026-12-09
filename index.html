@@ -18919,6 +18919,74 @@ function ppkHTML(p, items, missing) { const R = ppkCalc(p.status === 'Gratuit' ?
 // carte produit : étiquette « 📦 Pack »
 (() => { const c0 = cardHTML; cardHTML = function (p) { const h = c0.apply(this, arguments); try { const n = ppkIds(p).length; if (n >= 2) return h.replace('<div class="pimg">', `<div class="pimg"><span style="position:absolute;left:6px;bottom:6px;z-index:2;background:#4F46E5;color:#fff;font-size:11px;font-weight:800;padding:3px 7px;border-radius:999px">📦 Pack</span>`); } catch (e) {} return h; }; })();
 
+// ===================== 🧸 ALBUM POUR ENFANTS : 6 NOUVELLES MISES EN PAGE + MODE AUTOMATIQUE (c149) =====================
+// Principe : le texte ne recouvre plus l'image (sauf la bulle, réservée aux textes très courts).
+// Nouvelles mises en page : double page (image à gauche, texte en face), image encadrée, médaillon rond, photo collée,
+// bulle, fondu vers le blanc. « ✨ Automatique » choisit selon la longueur du texte et varie d'une page à l'autre.
+// Les anciennes mises en page (pleine page, image + vague, texte seul) restent disponibles et inchangées.
+const AB_INK = ['#92400E', '#1E3A8A', '#9D174D', '#166534', '#5B21B6', '#9A3412', '#075985'];
+const AB_LAYS = [['auto', '✨ Automatique (conseillé)'], ['spread', '📖 Double page : image + texte en face'], ['frame', '🖼️ Image encadrée, texte dessous'], ['medal', '⭕ Médaillon rond'], ['polaroid', '📸 Photo collée'], ['bubble', '💬 Bulle (texte court)'], ['fade', '🌫️ Fondu vers le texte'], ['full', '🖼️ Pleine page, texte en bas'], ['fulltop', '🖼️ Pleine page, texte en haut'], ['split', '〰️ Image + vague'], ['text', '🔤 Texte seul']];
+const AB_NEW = new Set(['spread', 'frame', 'medal', 'polaroid', 'bubble', 'fade']);
+const abName = k => (AB_LAYS.find(l => l[0] === k) || ['', k])[1].replace(/\s*\(.*\)$/, '');
+const abSz = p => ({ s: 0.2, m: 0.27, l: 0.36 }[p.ts || 'm'] * EB_DPI);
+const abFont = s => `600 ${s}px Fredoka, "Comic Sans MS", Poppins, sans-serif`;
+let AB_CTX = null; const abCtx = () => AB_CTX ||= document.createElement('canvas').getContext('2d');
+// coupe le texte en lignes (les retours à la ligne voulus sont gardés)
+function abWrap(txt, maxW, s, x = abCtx()) { x.font = abFont(s); const out = []; String(txt || '').replace(/\*/g, '').split('\n').forEach(par => { let line = ''; par.split(/\s+/).filter(Boolean).forEach(w => { const t = line ? line + ' ' + w : w; if (x.measureText(t).width > maxW && line) { out.push(line); line = w; } else line = t; }); out.push(line); }); while (out.length && !out[out.length - 1]) out.pop(); return out; }
+// bloc de texte centré dans une zone : réduit la taille si besoin pour ne jamais déborder
+function abText(x, txt, cx, top, bot, maxW, s0, col) { if (!String(txt || '').trim()) return; let s = s0, L = abWrap(txt, maxW, s, x); while (L.length * s * 1.3 > bot - top && s > 0.15 * EB_DPI) { s *= 0.93; L = abWrap(txt, maxW, s, x); } const h = L.length * s * 1.3, y0 = top + (bot - top - h) / 2 + s * 0.95;
+  x.save(); x.font = abFont(s); x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.fillStyle = col; L.forEach((l, i) => x.fillText(l, cx, y0 + i * s * 1.3)); x.restore(); }
+function abLines(p, W, safe) { return abWrap(p.text, W - 2 * safe - abSz(p) * 0.6, abSz(p)).length; }
+// ---------- choix automatique (selon le texte, l'image et la place de la page dans le livre)
+function abPick(p, i, W, safe, leftNext, prev) { const im = p.img ? ebImC[p.img] : null, txt = String(p.text || '').trim(); if (!p.img) return 'text'; if (!txt) return 'full';
+  const n = abLines(p, W, safe), ar = im ? im.width / im.height : 1, round = ar > 0.75 && ar < 1.34, pick = C => { const r = C.slice(i % C.length).concat(C.slice(0, i % C.length)); return r.find(k => k !== prev) || r[0]; };
+  if (n <= 2 && txt.length <= 70) return pick(round ? ['bubble', 'fade', 'medal'] : ['bubble', 'fade']);
+  if (n <= 5) return pick(round ? ['frame', 'medal', 'polaroid', 'fade'] : ['frame', 'polaroid', 'fade']);
+  return leftNext ? 'spread' : pick(['frame', 'polaroid']); }
+// plan de tout l'album : mise en page réelle de chaque page + son numéro de page dans le livre
+function abPlan() { const L = { W: 0, safe: 0.5 * EB_DPI }, [tw] = EB_TRIM[eb.trim] || [6], W = Math.round((tw + 0.125) * EB_DPI); let n = 2 + (String(eb.dedic || '').trim() ? 1 : 0); const out = [];
+  (eb.pages || []).forEach((p, i) => { const leftNext = (n + 1) % 2 === 0; let lay = p.lay === 'auto' ? abPick(p, i, W, L.safe, leftNext, out[i - 1]?.lay) : p.lay || 'full'; if (AB_NEW.has(lay) && !p.img) lay = 'text'; if (lay === 'bubble' && abLines(p, W, L.safe) > 3) lay = 'fade'; out.push({ lay, start: n + 1, two: lay === 'spread' }); n += lay === 'spread' ? 2 : 1; }); return out; }
+// ---------- dessins
+function abPastel(i) { return [EB_PASTEL[i % EB_PASTEL.length], AB_INK[i % AB_INK.length]]; }
+function abCoverClip(x, im, X, Y, w, h, path) { x.save(); path(); x.clip(); const s = Math.max(w / im.width, h / im.height); x.drawImage(im, X + (w - im.width * s) / 2, Y + (h - im.height * s) / 2, im.width * s, im.height * s); x.restore(); }
+function abDots(x, W, y, col) { x.save(); x.fillStyle = col; x.globalAlpha = 0.35; [-1, 0, 1].forEach(k => { x.beginPath(); x.arc(W / 2 + k * 0.22 * EB_DPI, y, 0.045 * EB_DPI, 0, 7); x.fill(); }); x.restore(); }
+function abImagePage(x, p, i, L) { const { W, H } = L, im = ebImC[p.img], [bg] = abPastel(i); x.fillStyle = bg; x.fillRect(0, 0, W, H); if (im) ebCoverImg(x, im, 0, 0, W, H); }
+function abTextPage(x, p, i, L) { const { W, H, safe } = L, [bg, ink] = abPastel(i); x.fillStyle = bg; x.fillRect(0, 0, W, H); const r = gRnd(i * 31 + 7); x.save(); x.globalAlpha = 0.28; x.fillStyle = ink;
+  for (let k = 0; k < 7; k++) { const cx = safe * 0.7 + r() * (W - safe * 1.4), cy = k % 2 ? safe * (0.5 + r() * 0.6) : H - safe * (0.5 + r() * 0.6), rr = 0.09 * EB_DPI + r() * 0.07 * EB_DPI; x.beginPath(); for (let j = 0; j < 10; j++) { const a = -Math.PI / 2 + j * Math.PI / 5, q = j % 2 ? rr * 0.45 : rr; x[j ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * q, cy + Math.sin(a) * q); } x.closePath(); x.fill(); } x.restore();
+  abText(x, p.text, W / 2, safe * 1.6, H - safe * 1.6, W - 2 * safe * 1.2, abSz(p) * 1.15, ink); }
+function abDraw(x, p, i, L, lay, part) { const { W, H, safe } = L, im = p.img ? ebImC[p.img] : null, s = abSz(p) * (lay === 'bubble' ? 1 : 1.15), [bg, ink] = abPastel(i), D = EB_DPI; x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
+  if (lay === 'spread') return part ? abTextPage(x, p, i, L) : abImagePage(x, p, i, L);
+  if (lay === 'frame') { x.fillStyle = bg; x.fillRect(0, 0, W, H); const X = safe, Y = safe, w = W - 2 * safe, h = H * 0.58, b = 0.08 * D, r = 0.18 * D; x.save(); x.shadowColor = 'rgba(0,0,0,.18)'; x.shadowBlur = 0.12 * D; x.shadowOffsetY = 0.03 * D; x.fillStyle = '#fff'; vidRR(x, X - b, Y - b, w + 2 * b, h + 2 * b, r + b); x.fill(); x.restore(); if (im) abCoverClip(x, im, X, Y, w, h, () => vidRR(x, X, Y, w, h, r));
+    abDots(x, W, Y + h + b + 0.22 * D, ink); abText(x, p.text, W / 2, Y + h + b + 0.35 * D, H - safe, W - 2 * safe, s, ink); return; }
+  if (lay === 'medal') { x.fillStyle = bg; x.fillRect(0, 0, W, H); const d = Math.min(W - 2 * safe, H * 0.55), cx = W / 2, cy = safe + 0.1 * D + d / 2; x.save(); x.strokeStyle = ink; x.globalAlpha = 0.3; x.lineWidth = 0.03 * D; x.setLineDash([0.08 * D, 0.07 * D]); x.beginPath(); x.arc(cx, cy, d / 2 + 0.16 * D, 0, 7); x.stroke(); x.restore();
+    x.save(); x.shadowColor = 'rgba(0,0,0,.16)'; x.shadowBlur = 0.12 * D; x.fillStyle = '#fff'; x.beginPath(); x.arc(cx, cy, d / 2 + 0.07 * D, 0, 7); x.fill(); x.restore(); if (im) abCoverClip(x, im, cx - d / 2, cy - d / 2, d, d, () => { x.beginPath(); x.arc(cx, cy, d / 2, 0, 7); });
+    abText(x, p.text, W / 2, cy + d / 2 + 0.35 * D, H - safe, W - 2 * safe, s, ink); return; }
+  if (lay === 'polaroid') { x.fillStyle = '#F6F1E7'; x.fillRect(0, 0, W, H); const cw = W - 2.3 * safe, pad = 0.12 * D, pw = cw - 2 * pad, ph = Math.min(pw * 0.85, H * 0.48), ch = ph + pad * 3.2, cx = W / 2, cy = safe + ch / 2, rot = (i % 2 ? 1 : -1) * 0.045;
+    x.save(); x.translate(cx, cy); x.rotate(rot); x.shadowColor = 'rgba(0,0,0,.22)'; x.shadowBlur = 0.14 * D; x.shadowOffsetY = 0.05 * D; x.fillStyle = '#fff'; x.fillRect(-cw / 2, -ch / 2, cw, ch); x.shadowColor = 'transparent'; if (im) abCoverClip(x, im, -pw / 2, -ch / 2 + pad, pw, ph, () => { x.beginPath(); x.rect(-pw / 2, -ch / 2 + pad, pw, ph); });
+    x.fillStyle = 'rgba(253,230,138,.75)'; x.save(); x.rotate(-rot * 2); x.fillRect(-0.45 * D, -ch / 2 - 0.16 * D, 0.9 * D, 0.3 * D); x.restore(); x.restore();
+    abText(x, p.text, W / 2, safe + ch + 0.35 * D, H - safe, W - 2 * safe, s, '#44403C'); return; }
+  if (lay === 'bubble') { if (im) ebCoverImg(x, im, 0, 0, W, H); else { x.fillStyle = bg; x.fillRect(0, 0, W, H); } if (!String(p.text || '').trim()) return; const maxW = W - 2 * safe - s, Ls = abWrap(p.text, maxW, s, x); x.font = abFont(s); const tw = Math.max(...Ls.map(l => x.measureText(l).width)), bw = tw + s * 1.4, bh = Ls.length * s * 1.3 + s * 0.9, bx = (W - bw) / 2, by = H - safe - bh - s * 0.3;
+    x.save(); x.shadowColor = 'rgba(0,0,0,.25)'; x.shadowBlur = s * 0.4; x.fillStyle = '#fff'; vidRR(x, bx, by, bw, bh, Math.min(bh / 2, s * 0.9)); x.fill(); x.beginPath(); x.moveTo(bx + bw * 0.24, by + 2); x.lineTo(bx + bw * 0.18, by - s * 0.75); x.lineTo(bx + bw * 0.36, by + 2); x.closePath(); x.fill(); x.restore();
+    x.save(); x.font = abFont(s); x.textAlign = 'center'; x.fillStyle = ink; Ls.forEach((l, k) => x.fillText(l, W / 2, by + s * 0.45 + s * 0.95 + k * s * 1.3)); x.restore(); return; }
+  if (lay === 'fade') { x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); const ih = H * 0.7; if (im) ebCoverImg(x, im, 0, 0, W, ih); const g = x.createLinearGradient(0, ih * 0.68, 0, ih); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, '#fff'); x.fillStyle = g; x.fillRect(0, ih * 0.68 - 1, W, ih * 0.32 + 2);
+    abText(x, p.text, W / 2, ih - 0.1 * D, H - safe, W - 2 * safe, s, ink); return; } }
+// ---------- branchements : page seule (aperçu) et livre complet
+(() => { const a0 = ebAlbumPage; ebAlbumPage = function (x, p, i, L, part) { const lay = (eb.pages[i] === p ? (abPlan()[i] || {}).lay : null) || (AB_NEW.has(p.lay) && !p.img ? 'text' : p.lay === 'auto' ? 'full' : p.lay); if (!AB_NEW.has(lay)) return a0.call(this, x, { ...p, lay }, i, L); return abDraw(x, p, i, L, lay, part || 0); }; })();
+(() => { const l0 = ebAlbumLayout; ebAlbumLayout = async function () { await ebImgsLoad(); const R = await l0.apply(this, arguments), plan = abPlan(); if (!plan.some(q => q.two)) return R;
+    // on refait la liste : chaque page « double » donne 2 pages (image puis texte en face)
+    const L = R, front = 2 + (String(eb.dedic || '').trim() ? 1 : 0), pages = R.pages.slice(0, front); eb.pages.forEach((p, i) => { pages.push({ draw: x => ebAlbumPage(x, p, i, L, 0) }); if (plan[i]?.two) pages.push({ draw: x => ebAlbumPage(x, p, i, L, 1) }); });
+    const tail = R.pages.slice(front + eb.pages.length).filter((q, k) => k === 0); pages.push(...tail); while (pages.length % 2) pages.push({ draw: x => { x.fillStyle = '#fff'; x.fillRect(0, 0, L.W, L.H); } }); return { ...R, pages }; }; })();
+// aperçu dans l'éditeur : la double page montre les 2 pages côte à côte
+(() => { const v0 = ebPgPrev; ebPgPrev = function (i) { const p = eb.pages[i]; clearTimeout(window.abPT); window.abPT = setTimeout(async () => { await ebImgsLoad(); const c = $('ebpg'); if (!c) return; const L = await ebAlbumGeo(), plan = abPlan(), q = plan[i] || {}, two = q.two, s = (two ? 340 : 320) / (two ? 2 * L.W : L.W);
+    c.width = Math.round(L.W * s * (two ? 2 : 1)); c.height = Math.round(L.H * s); c.style.width = two ? '100%' : ''; c.style.height = two ? 'auto' : ''; c.style.maxWidth = '100%'; const x = c.getContext('2d'); x.save(); x.scale(s, s); ebAlbumPage(x, p, i, L, 0); if (two) { x.translate(L.W, 0); ebAlbumPage(x, p, i, L, 1); } x.restore(); if (two) { x.fillStyle = 'rgba(0,0,0,.18)'; x.fillRect(c.width / 2 - 1, 0, 2, c.height); }
+    const e = $('ab-info'); if (e) e.textContent = `${p.lay === 'auto' ? '✨ Choisi : ' + abName(q.lay) + ' · ' : ''}${two ? `pages ${q.start} et ${q.start + 1}${q.start % 2 ? ' ⚠️ elles ne seront pas face à face (la 1re tombe à droite)' : ' (face à face dans le livre)'}` : `page ${q.start || ''} du livre`}`; }, 150); }; })();
+// éditeur : nouvelles mises en page + Automatique par défaut
+(() => { const e0 = ebEditPage; ebEditPage = function (i) { const r = e0.apply(this, arguments); try { const box = [...document.querySelectorAll('#modal-box p.mt')].find(q => /Mise en page/.test(q.textContent)), ch = box?.nextElementSibling; const p = eb.pages[i];
+    if (ch) { ch.innerHTML = AB_LAYS.map(([k, n]) => `<button type="button" class="${(p.lay || 'full') === k ? 'on' : ''}" onclick="eb.pages[${i}].lay='${k}';ebSaveSoon();ebEditPage(${i})">${n}</button>`).join(''); ch.insertAdjacentHTML('afterend', '<p class="mt" id="ab-info" style="font-size:12.5px;margin:4px 0 0"></p>'); } ebPgPrev(i); } catch (e) { console.warn('ab edit', e); } return r; }; })();
+function abAllAuto() { eb.pages.forEach(p => p.lay = 'auto'); ebSaveSoon(); ebRender(); toast('✨ Toutes les pages sont en mise en page automatique.'); }
+(() => { const w0 = ebAlbumWrite; ebAlbumWrite = function (el) { const r = w0.apply(this, arguments); try { el.querySelectorAll('[onclick]').forEach(b => { const a = b.getAttribute('onclick'); if (a.includes("lay:'full'")) b.setAttribute('onclick', a.replace(/lay:'full'/g, "lay:'auto'")); });
+    const t = el.querySelector('.ebtools'); if (t && eb.pages.length && eb.pages.some(p => p.lay !== 'auto')) t.insertAdjacentHTML('beforeend', `<button class="soft" onclick="abAllAuto()">✨ Tout en mise en page automatique</button>`); } catch (e) { console.warn('ab write', e); } return r; }; })();
+
 window.addEventListener('pagehide', () => { if (live) leaveLive(true); });
 
 boot();
