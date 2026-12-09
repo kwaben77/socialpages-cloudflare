@@ -18882,6 +18882,43 @@ async function bpVideo() { if (!me?.is_admin) return toast('🔒 Outil privé.')
 (() => { const a0 = pvAutoT; pvAutoT = function (lang) { if (pv?.auto?.kind === 'pack') { const X = PV_TX[lang]; return { bul: bpBul(lang), cta: X.cta, link: X.link }; } return a0.apply(this, arguments); }; })();
 (() => { const c0 = pvCstList; pvCstList = function () { if (pv?.src === 'pack') return [['simple', '📦 Couverture du pack']]; return c0.apply(this, arguments); }; })();
 
+// ===================== 📦 PACK DE PRODUITS DANS LA BOUTIQUE SOCIALPAGES (c148) =====================
+// Dans « Nouveau produit / Modifier », le vendeur coche 2 à 10 de SES produits : ce produit devient un pack.
+// Le prix du produit = le prix du pack. La page montre les produits du pack, le prix séparé et l'économie, calculés avec les vrais prix.
+// Rien à changer dans la base de données : la liste est gardée avec les autres options du produit (méta [[m:…]], clé « pk »).
+// Sécurité : on n'affiche que des produits du même vendeur, encore en ligne ; un pack ne peut pas contenir un autre pack.
+const PPK_MAX = 10;
+const ppkIds = p => { const a = getMeta(p?.description).pk; return Array.isArray(a) ? a.filter(x => /^[0-9a-f-]{36}$/i.test(x)).slice(0, PPK_MAX) : []; };
+const ppkMoney = v => (Math.round(v * 100) / 100).toFixed(2).replace(/\.00$/, '') + ' $';
+// calcul honnête : séparément = somme des vrais prix (produits gratuits comptés à 0) ; économie seulement si le pack coûte moins
+function ppkCalc(price, items) { const sep = Math.round(items.reduce((a, q) => a + (q.status === 'Gratuit' ? 0 : +q.price || 0), 0) * 100) / 100, pack = +price || 0, save = pack > 0 && pack < sep ? Math.round((sep - pack) * 100) / 100 : 0; return { sep, pack, save, pct: save ? Math.round(save / sep * 100) : 0 }; }
+let PPK_MINE = null;
+async function ppkMine() { if (!me) return []; try { const { data } = await sb.from('products').select('id,name,price,status,description,images,image_url,user_id').eq('user_id', me.id).order('created_at', { ascending: false }).limit(300); PPK_MINE = (data || []).filter(q => q.user_id === me.id); } catch (e) { PPK_MINE = prods.filter(q => q.user_id === me?.id); } return PPK_MINE; }
+function ppkChecked() { return [...document.querySelectorAll('.pr-pk:checked')].map(i => i.value); }
+function ppkUpd() { const ids = ppkChecked(), list = (PPK_MINE || []).filter(q => ids.includes(q.id)), e = $('pr-pkcalc'); if (!e) return; if (!ids.length) { e.innerHTML = ''; return; }
+  if (ids.length === 1) { e.innerHTML = '<span style="color:#B91C1C">Cochez au moins 2 produits pour faire un pack.</span>'; return; } if (ids.length > PPK_MAX) { e.innerHTML = `<span style="color:#B91C1C">${PPK_MAX} produits au maximum dans un pack.</span>`; return; }
+  const R = ppkCalc(parseFloat($('pr-price')?.value) || 0, list); e.innerHTML = `📦 ${ids.length} produits · Séparément : <b>${ppkMoney(R.sep)}</b> · Prix du pack : <b>${R.pack ? ppkMoney(R.pack) : '—'}</b>${R.save ? ` · <b style="color:#059669">Économie ${ppkMoney(R.save)} (−${R.pct} %)</b>` : R.pack ? '<br><span style="color:#B45309">Le prix du pack n’est pas plus bas que les produits séparés : aucune économie ne sera affichée.</span>' : ''}`; }
+async function ppkFill(id, cur) { const box = $('pr-pklist'); if (!box) return; const mine = (await ppkMine()).filter(q => q.id !== id && !ppkIds(q).length); if (!$('pr-pklist')) return;
+  if (mine.length < 2) { box.innerHTML = '<p class="mt" style="font-size:12.5px">Il faut au moins 2 autres produits dans votre boutique pour faire un pack.</p>'; return; }
+  box.innerHTML = mine.map(q => `<label class="cpchk" style="display:flex;align-items:center;gap:8px;margin:5px 0"><input type="checkbox" class="pr-pk" value="${q.id}" ${cur.includes(q.id) ? 'checked' : ''} onchange="ppkUpd()"><span style="flex:1;font-size:13px">${esc(q.name)}</span><b style="font-size:13px">${esc(priceTxt(q))}</b></label>`).join(''); ppkUpd(); }
+(() => { const m0 = prodModal; prodModal = function (id) { const r = m0.apply(this, arguments); try { const box = document.querySelector('#modal-box details.moreopt'); if (box && me && !$('pr-pkbox')) { const p = prods.find(x => x.id === id) || {}, cur = ppkIds(p);
+    box.insertAdjacentHTML('afterend', `<details class="moreopt" id="pr-pkbox" ${cur.length ? 'open' : ''}><summary>📦 C’est un pack ? (plusieurs produits vendus ensemble)</summary><div class="mt" style="font-size:12.5px;margin:6px 0">Cochez 2 à ${PPK_MAX} de vos produits. Le prix de ce produit devient le prix du pack ; la page montrera le prix séparé et l’économie, calculés avec vos vrais prix.</div><div id="pr-pklist"><div class="spin"></div></div><div id="pr-pkcalc" class="mt" style="font-size:13px;margin-top:6px"></div></details>`);
+    $('pr-price')?.addEventListener('input', ppkUpd); ppkFill(id, cur); } } catch (e) { console.warn('ppk form', e); } return r; }; })();
+(() => { const b0 = buildDesc; buildDesc = function () { const d = b0.apply(this, arguments); if (!$('pr-pkbox')) return d; const ids = ppkChecked(), meta = getMeta(d); if (ids.length >= 2 && ids.length <= PPK_MAX) meta.pk = ids; else delete meta.pk; const c = cleanDesc(d).trim(); return Object.keys(meta).length ? (c + '\n[[m:' + encodeURIComponent(JSON.stringify(meta)) + ']]').trim() : c; }; })();
+(() => { const s0 = saveProduct; saveProduct = async function (id) { const n = $('pr-pkbox') ? ppkChecked().length : 0; if (n === 1) { const e = $('pr-err'); if (e) e.textContent = '📦 Un pack doit contenir au moins 2 produits (ou décochez tout).'; return; } if (n > PPK_MAX) { const e = $('pr-err'); if (e) e.textContent = `📦 ${PPK_MAX} produits au maximum dans un pack.`; return; } return s0.apply(this, arguments); }; })();
+// page du produit : bloc « Ce pack contient »
+function ppkHTML(p, items, missing) { const R = ppkCalc(p.status === 'Gratuit' ? 0 : p.price, items);
+  return `<div class="box" id="ppk-box" style="margin-top:12px;background:#EEF2FF"><b>📦 Ce pack contient ${items.length} produit${items.length > 1 ? 's' : ''}</b>
+  ${items.map(q => { const img = q.images?.[0] || q.image_url; return `<div onclick="location.hash='#/p/${q.id}'" style="display:flex;align-items:center;gap:10px;margin:8px 0;cursor:pointer">${img ? `<img src="${esc(img)}" loading="lazy" style="width:46px;height:46px;object-fit:cover;border-radius:8px">` : `<span style="width:46px;text-align:center;font-size:24px">${isBook(q) ? '📚' : '📦'}</span>`}<span style="flex:1;min-width:0;font-size:14px">${esc(q.name)}</span><span style="font-size:13px;color:#4B5563">${esc(priceTxt(q))}</span></div>`; }).join('')}
+  ${R.sep > 0 ? `<div style="margin-top:8px;font-size:14px">Séparément : <s style="color:#6B7280">${ppkMoney(R.sep)}</s> · Prix du pack : <b>${p.status === 'Gratuit' ? 'Gratuit' : ppkMoney(R.pack)}</b></div>${R.save ? `<div style="color:#059669;font-weight:700;margin-top:2px">💰 Vous économisez ${ppkMoney(R.save)} (−${R.pct} %)</div>` : ''}` : ''}
+  ${missing ? `<div class="mt" style="font-size:12px;margin-top:6px">${missing} produit${missing > 1 ? 's' : ''} de ce pack ${missing > 1 ? 'ne sont' : 'n’est'} plus en ligne.</div>` : ''}</div>`; }
+(() => { const g0 = productPage; productPage = async function (id, body) { const r = await g0.apply(this, arguments); try { const p = prods.find(x => x.id === id), ids = ppkIds(p); if (!p || ids.length < 2 || !body) return r;
+    let list = []; try { const { data } = await sb.from('products').select('id,name,price,status,images,image_url,description,user_id').in('id', ids); list = data || []; } catch (e) {}
+    const items = ids.map(i => list.find(q => q.id === i && q.user_id === p.user_id && q.id !== p.id)).filter(Boolean), missing = ids.length - items.length; if (!items.length || $('ppk-box')) return r;
+    const anchor = body.querySelector('.selc'); if (anchor) anchor.insertAdjacentHTML('beforebegin', ppkHTML(p, items, missing)); } catch (e) { console.warn('ppk page', e); } return r; }; })();
+// carte produit : étiquette « 📦 Pack »
+(() => { const c0 = cardHTML; cardHTML = function (p) { const h = c0.apply(this, arguments); try { const n = ppkIds(p).length; if (n >= 2) return h.replace('<div class="pimg">', `<div class="pimg"><span style="position:absolute;left:6px;bottom:6px;z-index:2;background:#4F46E5;color:#fff;font-size:11px;font-weight:800;padding:3px 7px;border-radius:999px">📦 Pack</span>`); } catch (e) {} return h; }; })();
+
 window.addEventListener('pagehide', () => { if (live) leaveLive(true); });
 
 boot();
