@@ -19011,11 +19011,12 @@ function svSwapGal(i) { svsPickImgs(false, async fs => { const d = await svsPhot
 const svsTxt = s => String(s.vt || '').trim();
 const svsOk = s => typeof AudioBuffer !== 'undefined' && s.vb instanceof AudioBuffer;
 function svsNeed(s) { return s.vb ? Math.round((s.vb.duration + 0.65) * 10) / 10 : 0; }
+// (c151) sous-titres faits scène par scène : une phrase ne passe jamais d'une scène à l'autre
 // remet toutes les voix des scènes bout à bout sur une seule piste (+ sous-titres), en respectant la durée de chaque scène
 function svsBuild() { if (!skv || skv.vmode !== 'scene') return; skv.scenes.forEach(s => { if (s.vb && !svsOk(s)) { delete s.vb; delete s.vparts; } }); const has = skv.scenes.filter(s => s.vb); skv.scenes.forEach(s => { if (s.vb && !s.clip) s.dur = Math.max(s.dur, svsNeed(s)); }); if (!has.length) { if (skv.voice?.scene) { skv.voice = null; svEnv(); } return; }
   const sr = has[0].vb.sampleRate, T = svTotal(), buf = svCtx().createBuffer(1, Math.ceil(T * sr), sr), d = buf.getChannelData(0), W = []; let a = 0;
-  skv.scenes.forEach(s => { if (s.vb) { const at = a + 0.25, src = s.vb.getChannelData(0), room = Math.max(0, Math.floor((a + s.dur - at) * sr)), n = Math.min(src.length, room, d.length - Math.floor(at * sr)); if (n > 0) d.set(src.subarray(0, n), Math.floor(at * sr)); (s.vparts || [[svsTxt(s), 0, s.vb.duration]]).forEach(([t, p0, p1]) => W.push(...svAlignText(t, at + p0, at + Math.min(p1, n / sr)))); } a += s.dur; });
-  skv.voice = { buf, name: '🧩 Voix par scène', at: 0, vol: skv.voice?.vol ?? 1, scene: 1 }; svEnv(); if (vget('ttssub', '1') === '1') skv.subs = { ...(skv.subs || { st: 'karaoke', pos: 'bottom', size: 1 }), on: true, segs: svSubsFromWords(W) }; }
+  skv.scenes.forEach(s => { if (s.vb) { const at = a + 0.25, src = s.vb.getChannelData(0), room = Math.max(0, Math.floor((a + s.dur - at) * sr)), n = Math.min(src.length, room, d.length - Math.floor(at * sr)); if (n > 0) d.set(src.subarray(0, n), Math.floor(at * sr)); const Ws = []; (s.vparts || [[svsTxt(s), 0, s.vb.duration]]).forEach(([t, p0, p1]) => Ws.push(...svAlignText(t, at + p0, at + Math.min(p1, n / sr)))); W.push(Ws); } a += s.dur; });
+  skv.voice = { buf, name: '🧩 Voix par scène', at: 0, vol: skv.voice?.vol ?? 1, scene: 1 }; svEnv(); if (vget('ttssub', '1') === '1') skv.subs = { ...(skv.subs || { st: 'karaoke', pos: 'bottom', size: 1 }), on: true, segs: W.flatMap(Ws => svSubsFromWords(Ws)) }; }
 async function svsGen(i, quiet) { const s = skv.scenes[i], text = svsTxt(s), lang = vget('ttslang', 'fr'), st = t => { const e = $('svs-st' + i); if (e) e.textContent = t; }; if (!text) { if (!quiet) toast('Écrivez d’abord le texte de cette scène.'); return false; }
   const parts = text.replace(/\s+/g, ' ').match(/[^.!?…;]+[.!?…;]*/g)?.map(x => x.trim()).filter(Boolean) || [text], out = []; let sr = 16000, last = 0;
   try { for (let k = 0; k < parts.length; k++) { st(`🗣️ ${k + 1}/${parts.length}…`); const r = await svTtsSay(parts[k], lang, p => { if (p.status === 'progress' && p.progress && Date.now() - last > 300) { last = Date.now(); st(`⬇️ Voix ${Math.round(p.progress)} %`); } }); sr = r.sr; out.push(r.a); } }
@@ -19042,6 +19043,63 @@ function svsBox() { const S = skv, L = vget('ttslang', 'fr'), mode = S.vmode ===
 (() => { const f0 = svForm; svForm = function () { try { svsBuild(); } catch (e) { console.warn('svs build', e); } const r = f0.apply(this, arguments); try { const S = skv; if (!S) return r;
     document.querySelectorAll('.svsc > div').forEach((card, i) => { const sp = card.querySelector('span'); if (sp && S.scenes[i] && !card.querySelector('.svs-gal')) sp.insertAdjacentHTML('afterbegin', `<button type="button" class="svs-gal" onclick="svSwapGal(${i})" aria-label="Image de la galerie">📷</button>`); });
     if (S.vmode === 'scene') svPrep().then(() => S.scenes.forEach((sc, i) => { const c = $('svs-t' + i); if (!c) return; const d = sc.doc, k = 88 / Math.max(d.w, d.h); c.width = Math.round(d.w * k); c.height = Math.round(d.h * k); const x = c.getContext('2d'); if (sc.clip) { x.fillStyle = '#111'; x.fillRect(0, 0, c.width, c.height); return; } x.scale(k, k); try { skPaint(x, d, false); } catch (e) {} })); } catch (e) { console.warn('svs form', e); } return r; }; })();
+
+// ===================== 🎬 VIDÉO ANIMÉE : SOUS-TITRES STABLES + SAUVEGARDE AUTOMATIQUE + ANNULER / RÉTABLIR (c151) =====================
+// 1) Sous-titres : une phrase est coupée à la limite de chaque scène (elle ne passe plus d'une scène à l'autre),
+//    et sa position est fixée pour toute la phrase (elle ne saute plus), positions arrondies au pixel.
+// 2) Sauvegarde automatique dans le navigateur (IndexedDB) : scènes, images, textes, voix, musique, clips, réglages.
+//    « 📂 Mes vidéos » pour reprendre un projet (8 derniers). 3) Annuler / rétablir (↶ ↷ et Ctrl+Z) dans l'éditeur vidéo.
+// ---------- 1) sous-titres
+function vsBounds() { const B = []; let a = 0; (skv?.scenes || []).forEach((s, i) => { if (i) B.push(a); a += +s.dur || 0; }); return B; }
+const VS_CUT = new Map();
+(() => { const a0 = svSubAt; svSubAt = function (t) { const g = a0.apply(this, arguments); if (!g) return g; const b = vsBounds().find(x => x > g.s + 0.05 && x < g.e - 0.05); if (b == null) return g;
+    const words = g.w?.length ? g.w : null, side = t < b ? 0 : 1, key = g.s + '|' + g.e + '|' + b + '|' + side; if (VS_CUT.has(key)) return VS_CUT.get(key);
+    let w2 = words ? words.filter(w => side ? w.s >= b - 0.02 : w.s < b - 0.02) : null; if (words && !w2.length) w2 = side ? words.slice(-1) : words.slice(0, 1);
+    const r = { ...g, s: side ? b : g.s, e: side ? g.e : b, w: w2 || g.w, text: w2 ? w2.map(w => w.t).join(' ') : g.text }; if (VS_CUT.size > 400) VS_CUT.clear(); VS_CUT.set(key, r); return r; }; })();
+(() => { const f0 = svSafeSub; svSafeSub = function (t, W, H) { const g = svSubAt(t); return f0.call(this, g ? Math.min(g.e - 0.01, g.s + 0.02) : t, W, H); }; })();
+// ---------- 2) sauvegarde automatique
+const VS_SKIP = new Set(['play', 'env', 'sel', 'edO', 'edSc', 'pvT', 'tlT']), VS_MAXP = 8;
+function vsDB() { return new Promise((ok, ko) => { const r = indexedDB.open('sp_videos', 1); r.onupgradeneeded = () => { r.result.createObjectStore('p', { keyPath: 'id' }); r.result.createObjectStore('b'); }; r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); }); }
+async function vsDo(store, mode, f) { const db = await vsDB(); return new Promise((ok, ko) => { const tx = db.transaction(store, mode), q = f(tx.objectStore(store)); tx.oncomplete = () => ok(q?.result); tx.onerror = () => ko(tx.error); tx.onabort = () => ko(tx.error); }); }
+const VS_AB = new WeakMap(), VS_BSAVED = new Set();
+async function vsPack(o, top) { if (o == null) return o; if (typeof o !== 'object') return typeof o === 'function' ? undefined : o;
+  if (typeof AudioBuffer !== 'undefined' && o instanceof AudioBuffer) { if (!VS_AB.has(o)) VS_AB.set(o, { __ab: { sr: o.sampleRate, ch: [...Array(o.numberOfChannels).keys()].map(i => o.getChannelData(i).slice()) } }); return VS_AB.get(o); }
+  if (o instanceof Blob || ArrayBuffer.isView(o)) return o; if ((typeof Element !== 'undefined' && o instanceof Element) || (typeof ImageBitmap !== 'undefined' && o instanceof ImageBitmap)) return undefined;
+  if (Array.isArray(o)) return Promise.all(o.map(v => vsPack(v)));
+  const r = {}; for (const [k, v] of Object.entries(o)) { if (top && VS_SKIP.has(k)) continue; if (k === 'url' && typeof v === 'string' && v.startsWith('blob:') && o.id) { if (!VS_BSAVED.has(o.id)) { try { const b = await (await fetch(v)).blob(); await vsDo('b', 'readwrite', st => st.put(b, o.id)); VS_BSAVED.add(o.id); } catch (e) { continue; } } r.url = { __bref: o.id }; continue; } const p = await vsPack(v); if (p !== undefined) r[k] = p; } return r; }
+async function vsUnpack(o) { if (o == null || typeof o !== 'object') return o; if (o.__ab) { const b = svCtx().createBuffer(o.__ab.ch.length, Math.max(1, o.__ab.ch[0].length), o.__ab.sr); o.__ab.ch.forEach((d, i) => b.copyToChannel(d, i)); return b; }
+  if (o.__bref) { const b = await vsDo('b', 'readonly', st => st.get(o.__bref)); VS_BSAVED.add(o.__bref); return b ? URL.createObjectURL(b) : ''; } if (o instanceof Blob || ArrayBuffer.isView(o)) return o; if (Array.isArray(o)) return Promise.all(o.map(vsUnpack));
+  const r = {}; for (const [k, v] of Object.entries(o)) r[k] = await vsUnpack(v); return r; }
+function vsThumb() { try { const sc = skv.scenes.find(s => !s.clip) || skv.scenes[0]; if (!sc || sc.clip) return ''; const d = sc.doc, k = 120 / Math.max(d.w, d.h), c = document.createElement('canvas'); c.width = Math.round(d.w * k); c.height = Math.round(d.h * k); const x = c.getContext('2d'); x.scale(k, k); skPaint(x, d, false); return c.toDataURL('image/jpeg', 0.7); } catch (e) { return ''; } }
+function vsName() { const t = skv.ovs?.find?.(o => o.text)?.text || skv.scenes.map(s => s.vt).find(Boolean) || skv.scenes[0]?.doc?.name || 'Ma vidéo'; return String(t).replace(/\s+/g, ' ').slice(0, 40); }
+let VS_T = 0, VS_LAST = '', VS_BUSY = false;
+function vsSig() { const ids = new WeakMap(); let n = 0; return JSON.stringify(skv, (k, v) => { if (VS_SKIP.has(k)) return undefined; if (k === 'assets') return Object.keys(v || {}).join(); if (typeof AudioBuffer !== 'undefined' && v instanceof AudioBuffer) { if (!ids.has(v)) ids.set(v, ++n + ':' + v.length); return 'ab' + ids.get(v); } return v; }); }
+function vsSaveSoon() { clearTimeout(VS_T); VS_T = setTimeout(vsSaveNow, 2000); }
+async function vsSaveNow() { if (!skv?.scenes?.length || VS_BUSY) return; const sig = vsSig(); if (sig === VS_LAST) return; VS_BUSY = true; try { skv.pid ||= 'v' + Date.now().toString(36); const data = await vsPack(skv, true);
+    await vsDo('p', 'readwrite', st => st.put({ id: skv.pid, name: vsName(), at: Date.now(), n: skv.scenes.length, T: Math.round(svTotal()), thumb: vsThumb(), data })); VS_LAST = sig;
+    const all = (await vsDo('p', 'readonly', st => st.getAll())) || []; all.sort((a, b) => b.at - a.at).slice(VS_MAXP).forEach(p => vsDel(p.id, 1)); } catch (e) { console.warn('vs save', e); } finally { VS_BUSY = false; } }
+async function vsDel(id, quiet) { try { const p = await vsDo('p', 'readonly', st => st.get(id)); await vsDo('p', 'readwrite', st => st.delete(id)); const refs = JSON.stringify(p?.data || {}, (k, v) => (typeof AudioBuffer !== 'undefined' && v?.__ab) ? undefined : v).match(/"__bref":"([^"]+)"/g) || []; for (const r of refs) await vsDo('b', 'readwrite', st => st.delete(r.slice(10, -1))); } catch (e) {} if (!quiet) { VS_LIST = null; svForm(); } }
+async function vsLoad(id) { try { toast('⏳ Ouverture du projet…', 2500); const p = await vsDo('p', 'readonly', st => st.get(id)); if (!p) return toast('Projet introuvable.'); const S = await vsUnpack(p.data); S.pid = p.id;
+    for (const sc of S.scenes || []) if (sc.clip?.url) svVids[sc.clip.id] = await svVideoEl(sc.clip.url); if (S.pres?.url) svVids[S.pres.id] = await svVideoEl(S.pres.url);
+    skv = S; VS_LAST = vsSig(); VS_H = []; VS_F = []; svEnv(); VS_LIST = null; svForm(); toast('▶️ Projet repris : ' + p.name); } catch (e) { toast('⚠️ Projet illisible : ' + (e.message || e), 5000); } }
+let VS_LIST = null;
+async function vsList() { try { VS_LIST = ((await vsDo('p', 'readonly', st => st.getAll())) || []).sort((a, b) => b.at - a.at).map(p => ({ id: p.id, name: p.name, at: p.at, n: p.n, T: p.T, thumb: p.thumb })); } catch (e) { VS_LIST = []; } if ($('vs-box')) $('vs-box').outerHTML = vsBox(); }
+function vsBox() { const L = (VS_LIST || []).filter(p => p.id !== skv?.pid); if (!L.length) return '<div id="vs-box"></div>'; const fresh = !skv?.pid;
+  return `<details class="box" id="vs-box" ${fresh ? 'open' : ''}><summary style="font-weight:800">📂 Mes vidéos enregistrées (${L.length})</summary><small class="mt">Tout est gardé automatiquement dans ce navigateur.</small>${L.map(p => `<div style="display:flex;gap:10px;align-items:center;margin:8px 0">${p.thumb ? `<img src="${p.thumb}" style="width:40px;height:56px;object-fit:cover;border-radius:6px">` : '<span style="font-size:26px">🎬</span>'}<span style="flex:1;min-width:0;font-size:13px"><b>${esc(p.name)}</b><br><small class="mt">${p.n} scène${p.n > 1 ? 's' : ''} · ${p.T} s · ${new Date(p.at).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></span><button type="button" class="pill" style="padding:6px 12px" onclick="vsLoad('${p.id}')">▶️ Reprendre</button><button type="button" class="soft" style="padding:6px 10px" aria-label="Supprimer" onclick="if(confirm('Supprimer ce projet vidéo ?'))vsDel('${p.id}')">✕</button></div>`).join('')}</details>`; }
+// ---------- 3) annuler / rétablir
+let VS_H = [], VS_F = [], VS_NOH = false;
+function vsSnap() { return { ...skv, scenes: skv.scenes.map(s => ({ ...s })), subs: skv.subs ? { ...skv.subs, segs: (skv.subs.segs || []).map(g => ({ ...g })) } : skv.subs, ovs: skv.ovs ? JSON.parse(JSON.stringify(skv.ovs)) : skv.ovs, voice: skv.voice ? { ...skv.voice } : skv.voice, pres: skv.pres ? { ...skv.pres } : skv.pres }; }
+function vsPush() { if (VS_NOH || !skv) return; const sig = vsSig(); if (VS_H.length && VS_H[VS_H.length - 1].sig === sig) return; VS_H.push({ sig, s: vsSnap() }); if (VS_H.length > 40) VS_H.shift(); VS_F = []; }
+function vsRestore(h) { VS_NOH = true; try { const play = skv?.play; skv = { ...h.s, scenes: h.s.scenes.map(s => ({ ...s })), play: false }; svEnv(); svForm(); } finally { VS_NOH = false; } }
+function vsUndo() { if (VS_H.length < 2) return toast('Rien à annuler'); VS_F.push(VS_H.pop()); vsRestore(VS_H[VS_H.length - 1]); toast('↶ Annulé', 1000); }
+function vsRedo() { const h = VS_F.pop(); if (!h) return toast('Rien à rétablir'); VS_H.push(h); vsRestore(h); toast('↷ Rétabli', 1000); }
+(() => { const u0 = skUndo, r0 = skRedo; skUndo = function () { if ($('skv') && skv) return vsUndo(); return u0.apply(this, arguments); }; skRedo = function () { if ($('skv') && skv) return vsRedo(); return r0.apply(this, arguments); }; })();
+document.addEventListener('keydown', e => { if (!$('skv') || !skv || !(e.ctrlKey || e.metaKey) || /INPUT|TEXTAREA/.test(document.activeElement?.tagName || '')) return; const k = e.key.toLowerCase(); if (k === 'z' && !e.shiftKey) { e.preventDefault(); e.stopImmediatePropagation(); vsUndo(); } else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); e.stopImmediatePropagation(); vsRedo(); } }, true);
+// ---------- branchements
+(() => { const f0 = svForm; svForm = function () { const r = f0.apply(this, arguments); try { if (!skv || !$('skv')) return r; vsPush(); vsSaveSoon(); const host = $('skv'); if (!$('vs-box')) host.insertAdjacentHTML('afterbegin', vsBox()); if (VS_LIST === null) vsList(); } catch (e) { console.warn('vs form', e); } return r; }; })();
+(() => { const c0 = svClose; svClose = function () { try { clearTimeout(VS_T); vsSaveNow(); } catch (e) {} return c0.apply(this, arguments); }; })();
+(() => { const o0 = svOpen; svOpen = function (scenes) { if (scenes) { VS_H = []; VS_F = []; VS_LAST = ''; } VS_LIST = null; return o0.apply(this, arguments); }; })();
+window.addEventListener('pagehide', () => { try { if (skv?.scenes?.length) vsSaveNow(); } catch (e) {} });
 
 window.addEventListener('pagehide', () => { if (live) leaveLive(true); });
 
