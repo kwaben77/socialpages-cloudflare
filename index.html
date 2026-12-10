@@ -6503,7 +6503,7 @@ function svScene(x, sc, t, s) {
   svFirstSc = !!(skv && sc === skv.scenes[0]);
   const D = sc.doc; x.save(); x.scale(s, s);
   if (sc.clip) { const f = svVF(svVids[sc.clip.id]); x.fillStyle = '#000'; x.fillRect(0, 0, D.w, D.h); if (f) x.drawImage(f, 0, 0, D.w, D.h); }
-  else if (D.bg.t === 'img') { const kb = 1 + 0.06 * t / sc.dur; x.save(); x.translate(D.w / 2, D.h / 2); x.scale(kb, kb); x.translate(-D.w / 2, -D.h / 2); skBgDraw(x, D); x.restore(); } else skBgDraw(x, D);
+  else if (D.bg.t === 'img') { const M = typeof svpMotion === 'function' ? svpMotion(sc, t) : { z: 1 + 0.06 * t / sc.dur, dx: 0 }; x.save(); x.translate(D.w / 2 + M.dx * D.w, D.h / 2); x.scale(M.z, M.z); x.translate(-D.w / 2, -D.h / 2); skBgDraw(x, D); x.restore(); } else skBgDraw(x, D);
   const order = D.objs.map((o, i) => ({ o, i, y: o.y - (o.h || 0) / 2 })).sort((a, b) => a.y - b.y); const rank = {}; order.forEach((e, j) => rank[e.o.id] = j);
   D.objs.forEach(o => { const r = svAnim(o, t, rank[o.id], D, sc.dur); if (r._keepW) { skMeasure(o); skMeasure(r); if (o.al === 'left') r.x = o.x - (o.w - r.w) / 2; else if (o.al === 'right') r.x = o.x + (o.w - r.w) / 2; } svObjDraw(x, r, o, t, D, sc); });
   x.restore();
@@ -19100,6 +19100,67 @@ document.addEventListener('keydown', e => { if (!$('skv') || !skv || !(e.ctrlKey
 (() => { const c0 = svClose; svClose = function () { try { clearTimeout(VS_T); vsSaveNow(); } catch (e) {} return c0.apply(this, arguments); }; })();
 (() => { const o0 = svOpen; svOpen = function (scenes) { if (scenes) { VS_H = []; VS_F = []; VS_LAST = ''; } VS_LIST = null; return o0.apply(this, arguments); }; })();
 window.addEventListener('pagehide', () => { try { if (skv?.scenes?.length) vsSaveNow(); } catch (e) {} });
+
+// ===================== 🎬 VIDÉO ANIMÉE « FAÇON CAPCUT » + PLUS INTELLIGENT (c152) =====================
+// Déjà là avant : transitions (fondu, glisser, zoom, balayage, rideau, flash), animations des textes, musique qui baisse
+// quand la voix parle, ma musique, clips, présentateur, mascotte, sous-titres (classique, boîte, karaoké, TikTok), 4 formats.
+// Nouveau : 🎥 mouvement des images (Ken Burns), 🎨 filtres couleur, 🔊 bruitages aux transitions, 😀 stickers émojis,
+// 📜 coller une histoire → scènes + textes + voix, ✨ ambiance automatique (transition + mouvement selon le texte de chaque scène),
+// 📦 export en 3 formats d'un coup (9:16, 16:9, 1:1).
+const SVP_KB = { auto: '✨ Varié', zin: '🔍 Zoom avant', zout: '🔎 Zoom arrière', pan: '↔️ Panoramique', none: '⏸️ Aucun' };
+const SVP_FLT = { '': 'Aucun', chaud: '🌅 Chaud', froid: '❄️ Froid', vintage: '📜 Vintage', nb: '⚫ Noir et blanc', vif: '🌈 Vif', doux: '☁️ Doux' };
+const SVP_CSS = { chaud: 'sepia(.22) saturate(1.25) hue-rotate(-6deg)', froid: 'saturate(1.08) hue-rotate(12deg) brightness(1.03)', vintage: 'sepia(.45) contrast(.94) brightness(1.05) saturate(.85)', nb: 'grayscale(1) contrast(1.1)', vif: 'saturate(1.45) contrast(1.08)', doux: 'brightness(1.06) contrast(.92) saturate(.9)' };
+const SVP_SFX = { '': '🔇 Aucun', whoosh: '💨 Souffle', pop: '🫧 Pop', ding: '🔔 Clochette' };
+const SVP_EMO = ['⭐', '❤️', '😍', '🔥', '🎉', '👍', '😂', '✨', '🦁', '🌍', '🎁', '💯'];
+// ---------- 🎥 mouvement des photos (le fond photo et les grandes photos bougent ; les textes restent immobiles et lisibles)
+const svpBigImg = (o, D) => o?.t === 'img' && o.w * o.h > D.w * D.h * 0.3;
+function svpKind(sc) { if (sc.clip) return 'none'; if (sc.kb) return sc.kb; const m = skv?.kb || 'auto', i = Math.max(0, skv?.scenes?.indexOf(sc) ?? 0); if (m === 'none') return 'none'; if (m === 'auto') return ['zin', 'right', 'zout', 'left'][i % 4]; if (m === 'pan') return i % 2 ? 'left' : 'right'; return m; }
+function svpMotion(sc, t) { const k = svpKind(sc), p = Math.max(0, Math.min(1, t / ((+sc.dur || 4) + SV_TR))), A = 0.09; if (k === 'zin') return { z: 1 + A * p, dx: 0 }; if (k === 'zout') return { z: 1 + A * (1 - p), dx: 0 };
+  if (k === 'right' || k === 'left') return { z: 1 + A, dx: (k === 'right' ? 1 : -1) * (A / 2) * (1 - 2 * p) * 0.95 }; return { z: 1, dx: 0 }; }
+(() => { const d0 = svObjDraw; svObjDraw = function (x, r, o, t, D, sc) { if (!sc || !svpBigImg(o, D)) return d0.apply(this, arguments); const M = svpMotion(sc, t); if (M.z === 1 && !M.dx) return d0.apply(this, arguments);
+  x.save(); x.translate(r.x + M.dx * D.w, r.y); x.scale(M.z, M.z); x.translate(-r.x, -r.y); try { return d0.apply(this, arguments); } finally { x.restore(); } }; })();
+// ---------- 🎨 filtres couleur (sur l'image de la scène ; sous-titres et textes ajoutés gardent leurs vraies couleurs)
+(() => { const s0 = svScene; svScene = function (x) { const F = SVP_CSS[skv?.flt]; if (!F || !('filter' in x)) return s0.apply(this, arguments); x.save(); x.filter = F; try { return s0.apply(this, arguments); } finally { x.restore(); } }; })();
+// ---------- 🔊 bruitages (fabriqués ici, aucun fichier à télécharger)
+const SVP_BUF = {};
+function svpSfx(k) { if (SVP_BUF[k]) return SVP_BUF[k]; const sr = 44100, L = { whoosh: 0.55, pop: 0.12, ding: 0.9 }[k], b = svCtx().createBuffer(1, Math.round(sr * L), sr), d = b.getChannelData(0); let lp = 0, seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647 * 2 - 1;
+  for (let i = 0; i < d.length; i++) { const t = i / sr, q = t / L; if (k === 'whoosh') { const a = Math.sin(Math.PI * q) ** 2, c = 0.02 + 0.25 * Math.sin(Math.PI * q); lp += c * (rnd() - lp); d[i] = lp * a * 1.6; } else if (k === 'pop') { const f = 650 - 450 * q; d[i] = Math.sin(2 * Math.PI * f * t) * Math.exp(-t * 38) * 0.8; } else { d[i] = (Math.sin(2 * Math.PI * 1318 * t) * 0.5 + Math.sin(2 * Math.PI * 2637 * t) * 0.22) * Math.exp(-t * 5) * (t < 0.004 ? t / 0.004 : 1); } }
+  return SVP_BUF[k] = b; }
+(() => { const g0 = svSegs; svSegs = function () { const S = g0.apply(this, arguments); try { const k = skv?.sfx; if (k && SVP_SFX[k] && skv.scenes.length > 1) { const b = svpSfx(k), pre = k === 'whoosh' ? 0.3 : 0.05; let a = 0; skv.scenes.forEach((s, i) => { a += +s.dur || 0; if (i < skv.scenes.length - 1) S.push({ buf: b, at: Math.max(0, a - pre), off: 0, dur: b.duration, vol: k === 'ding' ? 0.35 : 0.5 }); }); } } catch (e) {} return S; }; })();
+// ---------- 😀 stickers
+function svpEmo(e) { const o = svOvNew({ t: 'txt', txt: e, col: '#FFFFFF', bg: '', fs: 0.13, y: 0.3, an: 'pop' }); svOvList(); svPvDraw(); svOvEdit(svOvs().indexOf(o), true); }
+(() => { const b0 = svOvBox; svOvBox = function () { const h = b0.apply(this, arguments); return h.replace('<small class="mt">', `<p class="mt" style="font-weight:700;margin:8px 0 4px">😀 Stickers</p><div class="afchips">${SVP_EMO.map(e => `<button type="button" style="font-size:20px;padding:4px 10px" onclick="svpEmo('${e}')">${e}</button>`).join('')}</div><small class="mt">`); }; })();
+// ---------- 📜 coller une histoire
+function svpChunks(txt) { const T = String(txt || '').replace(/\r/g, '').trim(); if (!T) return []; let C = T.split(/\n\s*\n+/).map(s => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  if (C.length === 1) { const S = T.replace(/\s+/g, ' ').match(/[^.!?…]+[.!?…]*["»”]?/g)?.map(s => s.trim()).filter(Boolean) || [T]; C = []; let cur = ''; S.forEach(s => { if (cur && (cur + ' ' + s).length > 150) { C.push(cur); cur = s; } else cur = cur ? cur + ' ' + s : s; }); if (cur) C.push(cur); }
+  while (C.length > SVS_MAX) { let best = 0, bl = 1e9; for (let i = 0; i < C.length - 1; i++) { const l = C[i].length + C[i + 1].length; if (l < bl) { bl = l; best = i; } } C.splice(best, 2, C[best] + ' ' + C[best + 1]); } return C; }
+function svpStory() { openM(`<h3>📜 Coller une histoire</h3><p class="mt">Collez votre histoire. Elle sera découpée en scènes (une par paragraphe, sinon toutes les 1 à 2 phrases ; ${SVS_MAX} scènes au maximum), avec le texte de chaque scène et sa voix.</p><textarea id="svp-story" rows="9" style="width:100%;box-sizing:border-box;padding:10px;border-radius:12px;border:1.5px solid #D1D5DB;font:inherit" oninput="svpStoryInfo()" placeholder="Il était une fois…"></textarea><p class="mt" id="svp-info" style="font-weight:700"></p>
+  <button class="pill" style="width:100%" onclick="svpStoryGo(1)">📷 Choisir une photo par scène puis créer les voix</button><button class="soft" style="width:100%;margin-top:6px" onclick="svpStoryGo(0)">🎞️ Utiliser mes scènes actuelles</button><button class="soft" style="width:100%;margin-top:6px" onclick="closeM()">Fermer</button>`); }
+function svpStoryInfo() { const C = svpChunks($('svp-story')?.value), e = $('svp-info'); if (e) e.textContent = C.length ? `➡️ ${C.length} scène${C.length > 1 ? 's' : ''} : ${C.map((c, i) => `${i + 1}. « ${c.slice(0, 28)}${c.length > 28 ? '…' : ''} »`).join('  ')}` : ''; }
+async function svpStoryApply(C) { skv.vmode = 'scene'; C.forEach((c, i) => { const s = skv.scenes[i]; if (s) { s.vt = c; delete s.vb; delete s.vtk; delete s.vparts; } }); skv.scenes.slice(C.length).forEach(s => { delete s.vb; delete s.vparts; }); svpMood(1); svForm(); await svsGenAll(); }
+function svpStoryGo(photos) { const C = svpChunks($('svp-story')?.value); if (!C.length) return toast('Collez d’abord votre histoire.'); closeM();
+  if (!photos) { if (skv.scenes.length < C.length) toast(`⚠️ ${C.length} morceaux pour ${skv.scenes.length} scènes : les derniers morceaux sont regroupés.`, 5000); const n = Math.min(C.length, skv.scenes.length), CC = C.slice(0, n); if (C.length > n) CC[n - 1] = C.slice(n - 1).join(' '); return svpStoryApply(CC); }
+  toast(`📷 Choisissez ${C.length} photo${C.length > 1 ? 's' : ''} (dans l’ordre de l’histoire).`, 4000); svsPickImgs(true, async fs => { const docs = []; for (const f of fs.slice(0, C.length)) { const d = await svsPhotoDoc(f); if (d) docs.push(d); } if (!docs.length) return toast('Photo illisible.');
+    skv.scenes = docs.map(d => ({ doc: d, dur: 4 })); while (skv.scenes.length < C.length) skv.scenes.push({ doc: JSON.parse(JSON.stringify(docs[skv.scenes.length % docs.length])), dur: 4 }); svpStoryApply(C); }); }
+// ---------- ✨ ambiance automatique (selon les mots du texte de chaque scène)
+const SVP_MOOD = { joie: [/f[eê]te|joie|rire|heureu|danse|chante|bravo|super|happy|joy|laugh|party|dance|celebrat/i, 'zoom', 'zin'], calme: [/nuit|dort|sommeil|douce|doucement|calme|lune|r[eê]ve|silence|repos|night|sleep|dream|calm|gentle|quiet/i, 'fade', 'zout'],
+  action: [/courir|court|cour[st]\b|vite|saute|vole|attrape|fonce|bondit|chasse|run|fast|jump|chase|race|fly/i, 'slide', 'right'], suspense: [/peur|soudain|myst[eè]re|ombre|sombre|cach|attention|fear|sudden|myster|dark|shadow|hidden/i, 'curtain', 'zin'],
+  surprise: [/!|\boh\b|waouh|incroyable|surprise|\bwow\b|amazing/i, 'flash', 'zin'], triste: [/triste|pleur|seul|perdu|adieu|sad|cry|alone|lost|goodbye/i, 'fade', 'zout'] };
+function svpMoodOf(t) { t = String(t || ''); for (const [k, [re]] of Object.entries(SVP_MOOD)) if (k !== 'surprise' && re.test(t)) return k; return SVP_MOOD.surprise[0].test(t) ? 'surprise' : ''; }
+function svpMood(quiet) { let n = 0; skv.scenes.forEach((s, i) => { const txt = s.vt || (s.doc?.objs || []).filter(o => o.t === 'text').map(o => o.text).join(' '), m = svpMoodOf(txt); s.mood = m || ''; if (!m) { delete s.kb; return; } const [, tr, kb] = SVP_MOOD[m]; s.tr = tr; if (!s.clip) s.kb = i % 2 && kb === 'right' ? 'left' : kb; n++; }); if (!quiet) { svForm(); toast(n ? `✨ Ambiance appliquée à ${n} scène${n > 1 ? 's' : ''}` : 'Aucune ambiance trouvée dans les textes des scènes.'); } }
+// ---------- 📦 export en 3 formats
+async function svpExport3() { if (!confirm('Fabriquer 3 vidéos (Statut/TikTok 9:16, YouTube 16:9, Carré 1:1) ? Cela prend environ 3 fois plus de temps. Gardez l’écran allumé.')) return; const keep = skv.fmt, out = [];
+  try { for (const [k, tag] of [['story', '9x16'], ['yt', '16x9'], ['carre', '1x1']]) { skv.fmt = k; window.svFile = null; await svMake(); if (window.svFile) out.push(new File([window.svFile], window.svFile.name.replace(/(\.\w+)$/, `_${tag}$1`), { type: window.svFile.type })); } } finally { skv.fmt = keep; }
+  window.svpFiles = out; openM(`<h3>📦 ${out.length} vidéo${out.length > 1 ? 's' : ''} prête${out.length > 1 ? 's' : ''}</h3>${out.map((f, i) => `<div style="display:flex;align-items:center;gap:8px;margin:6px 0"><span style="flex:1;font-size:13px">${esc(f.name)} <small class="mt">${(f.size / 1048576).toFixed(1)} Mo</small></span><button class="soft" style="padding:5px 10px" onclick="spSave([window.svpFiles[${i}]])">⬇️</button></div>`).join('')}<button class="pill" style="width:100%;margin-top:8px;background:#25D366" onclick="spShare(window.svpFiles,'Mes vidéos','Vidéos')">📤 Tout partager</button><button class="soft" style="width:100%;margin-top:6px" onclick="closeM();svForm()">Fermer</button>`); }
+// ---------- cadre « Style de la vidéo » dans l'éditeur
+function svpBox() { const S = skv, ch = (on, f, n) => `<button type="button" class="${on ? 'on' : ''}" onclick="${f};svForm()">${n}</button>`, moods = S.scenes.map((s, i) => s.mood ? `${i + 1}: ${s.mood}` : '').filter(Boolean);
+  return `<div class="box" id="svp-box"><h3 class="cvh">🎨 Mouvement, couleurs et bruitages</h3><p class="mt" style="font-weight:700">🎥 Mouvement des images</p><div class="afchips">${Object.entries(SVP_KB).map(([k, n]) => ch((S.kb || 'auto') === k, `skv.kb='${k}';skv.scenes.forEach(s=>delete s.kb)`, n)).join('')}</div>
+    <p class="mt" style="font-weight:700;margin-top:8px">🎨 Filtre couleur</p><div class="afchips">${Object.entries(SVP_FLT).map(([k, n]) => ch((S.flt || '') === k, `skv.flt='${k}'`, n)).join('')}</div>
+    <p class="mt" style="font-weight:700;margin-top:8px">🔊 Bruitage entre les scènes</p><div class="afchips">${Object.entries(SVP_SFX).map(([k, n]) => ch((S.sfx || '') === k, `skv.sfx='${k}'`, n)).join('')}</div>
+    <button class="soft" style="width:100%;margin-top:10px" onclick="svpMood()">✨ Ambiance automatique (transition et mouvement selon le texte)</button>${moods.length ? `<small class="mt">Ambiances trouvées : ${moods.join(' · ')}</small>` : ''}
+    <div class="grid2" style="margin-top:8px"><button class="soft" onclick="svpStory()">📜 Coller une histoire</button><button class="soft" onclick="svpExport3()">📦 Export 3 formats</button></div></div>`; }
+(() => { const t0 = svTtsBox; svTtsBox = function () { return svpBox() + t0.apply(this, arguments); }; })();
 
 window.addEventListener('pagehide', () => { if (live) leaveLive(true); });
 
