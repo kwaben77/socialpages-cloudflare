@@ -7130,17 +7130,17 @@ async function ebLayout(gIn) {
   const place = (L, opt = {}) => { const sz = opt.sz || fs, l2 = opt.lh || lh; L.forEach((ln, i) => { if (y > H - mb) { page('body', curCh); }
       const last = i === L.length - 1, ind = (i === 0 ? opt.ind || 0 : 0) + (i < (opt.dropN || 0) ? opt.dropW : 0) + (opt.left || 0), width = (opt.width || tw2) - ind - (opt.right || 0) + (opt.left || 0) * 0;
       pg.ops.push({ k: 'line', y, x: X0() + ind, w: width - (opt.left ? 0 : 0), ln, just: !last && opt.just !== false, al: opt.al || 'left' }); y += l2; }); };
-  let curCh = null; const chapStart = [];
+  let curCh = null; const chapStart = []; const GM = eb.chapters.some(c => ebBlocks(c.text).some(b => b.t === 'ck' || b.t === 'act'));
   eb.chapters.forEach((c, ci) => {
-    const CT = ebCT(c, ci); curCh = c.title; toRecto(); page('open', c.title); chapStart.push(pg.n); y = mt + 1.9 * EB_DPI; if (CT.label) pg.ops.push({ k: 'chn', y, t: CT.label.toUpperCase() }); y += 0.55 * EB_DPI;
+    const CT = ebCT(c, ci); curCh = c.title; if (!GM) toRecto(); page('open', c.title); chapStart.push(pg.n); y = mt + (GM ? 0.55 : 1.9) * EB_DPI; if (CT.label) pg.ops.push({ k: 'chn', y, t: CT.label.toUpperCase() }); y += 0.55 * EB_DPI;
     const tl = lines(toks(CT.title), tw2 * 0.85, 0, `400 ${ebPt(eb.fs * 2)}px "${fam}", Georgia, serif`); tl.forEach(ln => { pg.ops.push({ k: 'line', y, x: X0() + tw2 * 0.075, w: tw2 * 0.85, ln, just: false, al: 'center' }); y += ebPt(eb.fs * 2.4); });
     pg.ops.push({ k: 'orn', y: y + 0.05 * EB_DPI }); y += 0.65 * EB_DPI; let first = true, chFirst = true;
-    ebBlocks(c.text).forEach(b => {
+    const BB = ebBlocks(c.text); BB.forEach((b, bi) => {
       if (b.t === 'p') { const tk = toks(b.s); let dropW = 0, dropN = 0, cap = null;
         if (first && chFirst && eb.drop && tk.length && /^\p{L}/u.test(tk[0].w)) { cap = tk[0].w[0]; const cf = `400 ${lh * 2.95}px "${fam}", Georgia, serif`; dropW = mw(cap, cf) + fs * 0.35; dropN = 3; tk[0] = { ...tk[0], w: tk[0].w.slice(1) }; if (!tk[0].w) tk.shift(); }
         const L = lines(tk, tw2, first ? 0 : fs * 1.4, null, dropW, dropN); if (y + lh * Math.min(2, L.length) > H - mb + lh * 0.2 && L.length > 1) page('body', curCh);
         if (cap) pg.ops.push({ k: 'cap', y: y + lh * 2, x: X0(), t: cap, f: `400 ${lh * 2.95}px "${fam}", Georgia, serif` }); place(L, { ind: first ? 0 : fs * 1.4, dropW, dropN }); first = false; chFirst = false; }
-      else if (b.t === 'h2') { y += lh * 0.6; if (y + lh * 3 > H - mb) page('body', curCh); place(lines(toks(b.s), tw2, 0, `600 ${fs * 1.15}px "${fam}", Georgia, serif`), { just: false, sz: fs * 1.15 }); y += lh * 0.3; first = true; }
+      else if (b.t === 'h2') { y += lh * 0.6; let need = lh * 3; if (/^(ck|act)$/.test(BB[bi + 1]?.t || '')) { need = lh * 1.8; for (let j = bi + 1; j < BB.length && /^(ck|act)$/.test(BB[j].t); j++) need += BB[j].t === 'ck' ? lh * (lines(toks(BB[j].s), tw2 - fs * 1.6, 0).length + 0.12) : lh * (lines(toks(BB[j].s), tw2 - fs * 1.8, 0).length + 2.6); need = Math.min(need, H - mt - mb - lh * 2); } if (y + need > H - mb) page('body', curCh); place(lines(toks(b.s), tw2, 0, `600 ${fs * 1.15}px "${fam}", Georgia, serif`), { just: false, sz: fs * 1.15 }); y += lh * 0.3; first = true; }
       else if (b.t === 'q') { y += lh * 0.3; place(lines(toks(b.s).map(t => ({ ...t, st: { ...t.st, i: !t.st.i } })), tw2 - fs * 3, 0), { left: fs * 1.5, width: tw2 - fs * 1.5, right: fs * 1.5 }); y += lh * 0.3; }
       else if (b.t === 'li') { if (y > H - mb) page('body', curCh); pg.ops.push({ k: 'bul', y, x: X0() + fs * 0.4 }); place(lines(toks(b.s), tw2 - fs * 1.4, 0), { left: fs * 1.4, width: tw2 - fs * 1.4 }); }
       else if (b.t === 'ck') { if (y > H - mb) page('body', curCh); pg.ops.push({ k: 'box', y, x: X0() + fs * 0.15, s: fs * 0.82 }); place(lines(toks(b.s), tw2 - fs * 1.6, 0), { left: fs * 1.6, width: tw2 - fs * 1.6, just: false }); y += lh * 0.12; }
@@ -7171,7 +7171,7 @@ function ebDrawPage(x, P, L) {
     else if (o.k === 'abox') { x.save(); x.fillStyle = '#F4F1EA'; x.strokeStyle = '#111'; x.lineWidth = Math.max(1.5, fs * 0.06); const r = fs * 0.5; x.beginPath(); x.moveTo(o.x + r, o.y); x.arcTo(o.x + o.w, o.y, o.x + o.w, o.y + o.h, r); x.arcTo(o.x + o.w, o.y + o.h, o.x, o.y + o.h, r); x.arcTo(o.x, o.y + o.h, o.x, o.y, r); x.arcTo(o.x, o.y, o.x + o.w, o.y, r); x.closePath(); x.fill(); x.stroke(); x.restore(); x.fillStyle = '#111'; S('✓ ' + o.lab, `700 ${fs * 0.82}px "${fam}", Georgia, serif`, o.x + fs * 0.9, o.ly, 'left', fs * 0.12); }
     else if (o.k === 'img') { const im = ebImC[o.id]; if (im) x.drawImage(im, o.x, o.y, o.w, o.h); }
     else if (o.k === 'title') { const tf = `600 ${ebPt(eb.fs * 2.6)}px "${fam}", Georgia, serif`, L2 = (gWrapStr(eb.title, { ff: fam, fw: 600, s: ebPt(eb.fs * 2.6) }, tw * 0.9, 4) || eb.title).split('\n'); let yy = H * 0.3; L2.forEach(l => { S(l.replace(/\*/g, ''), tf, X0 + tw / 2, yy); yy += ebPt(eb.fs * 3.1); });
-      if (eb.sub) S(eb.sub, `italic 400 ${fs * 1.2}px "${fam}", Georgia, serif`, X0 + tw / 2, yy + lh * 0.6); S('❦', `400 ${fs * 1.6}px "${fam}", Georgia, serif`, X0 + tw / 2, yy + lh * 2.2); S((eb.author || '').toUpperCase(), `400 ${fs * 1.15}px "${fam}", Georgia, serif`, X0 + tw / 2, H * 0.72, 'center', fs * 0.15); if (eb.pub) S(eb.pub, `400 ${fs * 0.85}px "${fam}", Georgia, serif`, X0 + tw / 2, H - mb); }
+      if (eb.sub) { let ss = fs * 1.2, SL; do { const sf = `italic 400 ${ss}px "${fam}", Georgia, serif`; x.font = sf; SL = [[]]; let lw = 0; String(eb.sub).replace(/\*/g, '').split(/\s+/).filter(Boolean).forEach(w => { const ww = x.measureText(w + ' ').width; if (lw + ww > tw * 0.86 && SL[SL.length - 1].length) { SL.push([]); lw = 0; } SL[SL.length - 1].push(w); lw += ww; }); ss *= 0.92; } while (SL.length > 4 && ss > fs * 0.7); ss /= 0.92; SL.forEach((l, k) => S(l.join(' '), `italic 400 ${ss}px "${fam}", Georgia, serif`, X0 + tw / 2, yy + lh * 0.6 + k * ss * 1.35)); yy += (SL.length - 1) * ss * 1.35; } S('❦', `400 ${fs * 1.6}px "${fam}", Georgia, serif`, X0 + tw / 2, yy + lh * 2.2); S((eb.author || '').toUpperCase(), `400 ${fs * 1.15}px "${fam}", Georgia, serif`, X0 + tw / 2, H * 0.72, 'center', fs * 0.15); if (eb.pub) S(eb.pub, `400 ${fs * 0.85}px "${fam}", Georgia, serif`, X0 + tw / 2, H - mb); }
     else if (o.k === 'copy') { const f = `400 ${fs * 0.78}px "${fam}", Georgia, serif`, ls = [eb.title, `© ${eb.year} ${eb.author}`, ...((gWrapStr(T.copy, { ff: fam, fw: 400, s: fs * 0.78 }, tw, 6) || T.copy).split('\n')), eb.isbn ? 'ISBN : ' + eb.isbn : '', eb.pub || ''].filter(Boolean); let yy = H - mb - ls.length * fs * 1.25; ls.forEach(l => { S(l, f, X0, yy, 'left'); yy += fs * 1.25; }); }
     else if (o.k === 'ded') { let yy = H * 0.35; eb.dedic.split('\n').forEach(l => { (gWrapStr(l, { ff: fam, fw: 400, it: 1, s: fs * 1.1 }, tw * 0.8, 6) || l).split('\n').forEach(s => { S(s.replace(/\*/g, ''), `italic 400 ${fs * 1.1}px "${fam}", Georgia, serif`, X0 + tw / 2, yy); yy += lh * 1.1; }); }); }
   });
@@ -19886,6 +19886,7 @@ SUBTITLE: …
 PROMISE: … (one sentence)
 # Chapter 1: (title)
 (3 to 6 simple, concrete paragraphs for a beginner)
+Key takeaway: (one short, strong key sentence of the chapter)
 ## Checklist
 ☐ …
 ☐ …
@@ -19913,6 +19914,7 @@ SOUS-TITRE : …
 PROMESSE : … (une phrase)
 # Chapitre 1 : (titre)
 (3 à 6 paragraphes simples et concrets, pour un débutant)
+À retenir : (une phrase clé du chapitre, courte et forte)
 ## Checklist
 ☐ …
 ☐ …
@@ -19966,7 +19968,7 @@ async function gamCover(G, kind, opt = {}) { try { await document.fonts?.load?.(
 const gamImg = u => new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = u; });
 // ---------- créer la gamme à partir de la réponse collée
 async function gamBuild(G, txt) { const R = gamParse(txt, G.lang); if (R.chapters.length < 2) return toast('⚠️ Je ne trouve pas les chapitres. Collez toute la réponse de ChatGPT (elle doit contenir « # Chapitre 1 : … »).', 6000);
-  const en = G.lang === 'en'; await ebSave?.(); const b = ebNew(); b.title = R.title || G.subj; b.sub = R.sub || R.prom || ''; b.author = G.brand; b.lang = G.lang; b.kind = 'roman'; b.trim = '6x9'; b.paper = 'white'; b.font = G.sty === 'clair' ? 'lora' : 'merri'; b.chapters = R.chapters;
+  const en = G.lang === 'en'; await ebSave?.(); const b = ebNew(); b.title = R.title || G.subj; b.sub = R.sub || R.prom || ''; b.author = G.brand; b.lang = G.lang; b.kind = 'roman'; b.trim = '6x9'; b.paper = 'white'; b.font = G.sty === 'clair' ? 'lora' : 'merri'; b.chapters = R.chapters.map(c => ({ ...c, text: String(c.text || '').replace(/^\s*(?:À|A) retenir\s*:\s*/gim, '> ').replace(/^\s*Key takeaway\s*:\s*/gim, '> ') })); b.cg = { pal: G.pal };
   b.desc = [R.page, R.prom, R.gets.length ? (en ? 'What you get:' : 'Ce que vous obtenez :') + '\n' + R.gets.map(s => '✓ ' + s).join('\n') : ''].filter(Boolean).join('\n\n'); b.drop = false; eb = b;
   b.cover = (await gamCover(G, 'guide', { title: b.title, sub: b.sub, n: R.chapters.length })).toDataURL('image/jpeg', 0.9); await ebSave();
   Object.assign(G, { guideId: b.id, gTitle: b.title, gSub: b.sub, prom: R.prom, page: R.page, gets: R.gets, mail: R.mail, hooksG: R.hooksG, cTitle: R.cTitle || (en ? `${G.weeks}-week tracking journal` : `Carnet de suivi ${G.weeks} semaines`), hooksC: R.hooksC, pTitle: R.pTitle || (en ? 'The complete pack' : 'Le pack complet'), pDesc: R.pDesc, car: gamCarOf(G), cols: R.cols.length >= 2 ? R.cols : null, sess: (!G.sess || /^(s[ée]ance|session)$/i.test(G.sess)) && R.sessW ? R.sessW[0].toUpperCase() + R.sessW.slice(1) : G.sess, nCh: R.chapters.length, nCk: R.chapters.reduce((a, c) => a + ebBlocks(c.text).filter(q => q.t === 'ck').length, 0), nAct: R.chapters.reduce((a, c) => a + ebBlocks(c.text).filter(q => q.t === 'act').length, 0), made: Date.now() });
@@ -19984,12 +19986,13 @@ async function gamShow(G) { const en = G.lang === 'en', P = PL_PAL[G.pal] || PL_
   const hk = (L, n) => L?.length ? `<details><summary style="font-weight:700;cursor:pointer">🎯 ${L.length} accroches ${n}</summary><ol style="margin:6px 0 0 18px;padding:0">${L.map(h => `<li style="margin:3px 0">${esc(h)}</li>`).join('')}</ol><button type="button" class="soft" style="padding:4px 10px;font-size:12px" onclick='gamCopy(${JSON.stringify(L.join('\n'))})'>📋 Copier les accroches</button></details>` : '';
   const dl = k => `<button type="button" class="soft" style="padding:4px 10px;font-size:12px" onclick="gamDl('${k}')">⬇️ Couverture</button>`;
   openM(`<h3>🧩 Gamme ${esc(G.brand)}</h3><p class="mt">Même marque sur les 3 produits : mêmes couleurs, mêmes polices, même bandeau « ${esc((G.brand || '').toUpperCase())} ».</p>
-  ${card('guide', gc, `<div style="flex:1;min-width:0"><b>📖 ${esc(G.gTitle)}</b><br><small class="mt">${G.nCh} chapitres · ${G.nCk} cases à cocher · ${G.nAct} actions du jour</small><div class="afchips" style="margin-top:4px"><button type="button" class="soft" style="padding:4px 10px;font-size:12px" onclick="gamGuide('${G.id}')">✏️ Ouvrir le guide</button>${dl('guide')}</div>${hk(G.hooksG, en ? '(guide)' : 'du guide')}</div>`)}
+  ${card('guide', gc, `<div style="flex:1;min-width:0"><b>📖 ${esc(G.gTitle)}</b><br><small class="mt">${G.nCh} chapitres · ${G.nCk} cases à cocher · ${G.nAct} actions du jour</small><div class="afchips" style="margin-top:4px"><button type="button" class="soft" style="padding:4px 10px;font-size:12px" onclick="gamGuide('${G.id}')">✏️ Ouvrir le guide</button><button type="button" class="soft" style="padding:4px 10px;font-size:12px;background:#EDE9FE" onclick="gamColor('${G.id}')">🎨 PDF en couleurs</button>${dl('guide')}</div>${hk(G.hooksG, en ? '(guide)' : 'du guide')}</div>`)}
   ${card('carnet', cc, `<div style="flex:1;min-width:0"><b>📅 ${esc(G.cTitle)}</b><br><small class="mt">${(G.car || 'prog') === 'prog' ? `${1 + G.weeks * (G.per + 1) + 1} pages : point de départ, ${G.weeks * G.per} ${esc(G.sess.toLowerCase())}s${G.cols ? ` (${esc(G.cols.join(' · '))})` : ''}, ${G.weeks} bilans, bilan final` : `Planner « ${esc((PL_NICHE[G.car] || '').replace(/^\S+\s/, ''))} » assorti`}</small><div class="afchips" style="margin-top:4px"><button type="button" class="soft" style="padding:4px 10px;font-size:12px" onclick="gamCarnet('${G.id}')">📅 Ouvrir dans le Studio Livres</button>${dl('carnet')}</div>${hk(G.hooksC, en ? '(journal)' : 'du carnet')}</div>`)}
   ${card('pack', pc, `<div style="flex:1;min-width:0"><b>📦 ${esc(G.pTitle)}</b><br><small class="mt">${esc(G.pDesc || '')}</small><div class="afchips" style="margin-top:4px">${dl('pack')}</div><small class="mt">💡 Prix : regardez ceux des produits qui se vendent déjà dans votre niche. Le pack vaut en général un peu moins que guide + carnet achetés séparément.</small></div>`)}
   <details style="margin-top:8px"><summary style="font-weight:700;cursor:pointer">🛍️ Textes de la page de vente et e-mail de livraison</summary><textarea id="gam-sale" rows="9" style="width:100%;box-sizing:border-box;font:inherit;font-size:13px;border-radius:10px;border:1.5px solid #D1D5DB;padding:8px;margin-top:6px">${esc([G.page, G.prom, G.gets?.length ? (en ? 'What you get:' : 'Ce que vous obtenez :') + '\n' + G.gets.map(s => '✓ ' + s).join('\n') : '', en ? 'One-time payment · instant access · no subscription' : 'Paiement unique · accès immédiat · aucun abonnement', '', (en ? '— Delivery email —\n' : '— E-mail de livraison —\n') + (G.mail || '')].filter(s => s !== undefined).join('\n\n'))}</textarea><button type="button" class="soft" style="padding:4px 10px;font-size:12px" onclick="gamCopy(document.getElementById('gam-sale').value)">📋 Copier</button></details>
   <button class="soft" style="width:100%;margin-top:8px" onclick="gamOpen()">← Mes gammes</button><button class="soft" style="width:100%;margin-top:6px" onclick="closeM()">Fermer</button>`); }
 function gamDl(k) { const u = window.gamCovers?.[k]; if (!u) return; fetch(u).then(r => r.blob()).then(b => spSave([new File([b], `couverture_${k}.jpg`, { type: 'image/jpeg' })])); }
+async function gamColor(id) { await gamGuide(id); ebTab = 'pub'; ebRender(); setTimeout(() => $('ecl-box')?.scrollIntoView({ block: 'start' }), 100); }
 async function gamGuide(id) { const G = gamAll().find(g => g.id === id); if (!G?.guideId) return; closeM(); if (!$('ebx-c')) await ebOpen(); await ebLoad(G.guideId); }
 // ---------- l'assistant
 function gamOpen(id) { const L = gamAll(); gam = id ? { ...(L.find(g => g.id === id) || gamNew()) } : gam || gamNew(); const G = gam, ch = (k, O, cur) => Object.entries(O).map(([v, n]) => `<button type="button" class="${cur === v ? 'on' : ''}" onclick="gam.${k}='${v}';gamOpen()">${Array.isArray(n) ? n[0] : n}</button>`).join('');
@@ -20226,6 +20229,222 @@ function btqAdmHelp() { const hook = location.origin + '/api/saspay';
     <li>Ici : ⚙️ Monnaies (ex. USD = 1, XOF = 600). Puis sur un de vos produits : 📦 Livraison automatique › envoyez le PDF.</li>
     <li>Faites un achat test en sk_test, puis remplacez par <b>sk_live_…</b> dans Cloudflare.</li></ol>
     <p style="background:#FEE2E2;border-radius:10px;padding:8px;font-size:13px">🔒 Ne collez JAMAIS vos clés secrètes dans l’app, dans un chat ou dans un message : seulement dans Cloudflare.</p><button class="pbtn gray" onclick="closeM();go('admin')">Fermer</button>`); }
+
+// ===================== 🎨 GUIDE PDF EN COULEURS (c167) : un vrai PDF vectoriel (texte net, léger), aux couleurs de la marque =====================
+// Polices PDF standard (Helvetica / Times) : rien à intégrer, le texte reste du vrai texte (sélectionnable, net au zoom).
+// Largeurs des lettres (police standard, codage WinAnsi, caractères 32 à 255, pour 1000 unités) :
+const ECL_W = {"H":[278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584,350,556,350,222,556,333,1000,556,556,333,1000,667,333,1000,350,611,350,350,222,222,333,333,350,556,1000,333,1000,500,333,944,350,500,667,278,333,556,556,556,556,260,556,333,737,370,556,584,333,737,333,400,584,333,333,333,556,537,278,333,333,365,556,834,834,834,611,667,667,667,667,667,667,1000,722,667,667,667,667,278,278,278,278,722,722,778,778,778,778,778,584,778,722,722,722,722,667,667,611,556,556,556,556,556,556,889,500,556,556,556,556,278,278,278,278,556,556,556,556,556,556,556,584,611,556,556,556,556,500,556,500],"HB":[278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584,350,556,350,278,556,500,1000,556,556,333,1000,667,333,1000,350,611,350,350,278,278,500,500,350,556,1000,333,1000,556,333,944,350,500,667,278,333,556,556,556,556,280,556,333,737,370,556,584,333,737,333,400,584,333,333,333,611,556,278,333,333,365,556,834,834,834,611,722,722,722,722,722,722,1000,722,667,667,667,667,278,278,278,278,722,722,778,778,778,778,778,584,778,722,722,722,722,667,667,611,556,556,556,556,556,556,889,556,556,556,556,556,278,278,278,278,611,611,611,611,611,611,611,584,611,611,611,611,611,556,611,556],"HI":[278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584,350,556,350,222,556,333,1000,556,556,333,1000,667,333,1000,350,611,350,350,222,222,333,333,350,556,1000,333,1000,500,333,944,350,500,667,278,333,556,556,556,556,260,556,333,737,370,556,584,333,737,333,400,584,333,333,333,556,537,278,333,333,365,556,834,834,834,611,667,667,667,667,667,667,1000,722,667,667,667,667,278,278,278,278,722,722,778,778,778,778,778,584,778,722,722,722,722,667,667,611,556,556,556,556,556,556,889,500,556,556,556,556,278,278,278,278,556,556,556,556,556,556,556,584,611,556,556,556,556,500,556,500],"T":[250,333,408,500,500,833,778,180,333,333,500,564,250,333,250,278,500,500,500,500,500,500,500,500,500,500,278,278,564,564,564,444,921,722,667,667,722,611,556,722,722,333,389,722,611,889,722,722,556,722,667,556,611,722,722,944,722,722,611,333,278,333,469,500,333,444,500,444,500,444,333,500,500,278,278,500,278,778,500,500,500,500,333,389,278,500,500,722,500,500,444,480,200,480,541,350,500,350,333,500,444,1000,500,500,333,1000,556,333,889,350,611,350,350,333,333,444,444,350,500,1000,333,980,389,333,722,350,444,722,250,333,500,500,500,500,200,500,333,760,276,500,564,333,760,333,400,564,300,300,333,500,453,250,333,300,310,500,750,750,750,444,722,722,722,722,722,722,889,667,611,611,611,611,333,333,333,333,722,722,722,722,722,722,722,564,722,722,722,722,722,722,556,500,444,444,444,444,444,444,667,444,444,444,444,444,278,278,278,278,500,500,500,500,500,500,500,564,500,500,500,500,500,500,500,500],"TB":[250,333,555,500,500,1000,833,278,333,333,500,570,250,333,250,278,500,500,500,500,500,500,500,500,500,500,333,333,570,570,570,500,930,722,667,722,722,667,611,778,778,389,500,778,667,944,722,778,611,778,722,556,667,722,722,1000,722,722,667,333,278,333,581,500,333,500,556,444,556,444,333,500,556,278,333,556,278,833,556,500,556,556,444,389,333,556,500,722,500,500,444,394,220,394,520,350,500,350,333,500,500,1000,500,500,333,1000,556,333,1000,350,667,350,350,333,333,500,500,350,500,1000,333,1000,389,333,722,350,444,722,250,333,500,500,500,500,220,500,333,747,300,500,570,333,747,333,400,570,300,300,333,556,540,250,333,300,330,500,750,750,750,500,722,722,722,722,722,722,1000,722,667,667,667,667,389,389,389,389,722,722,778,778,778,778,778,570,778,722,722,722,722,722,611,556,500,500,500,500,500,500,722,444,444,444,444,444,278,278,278,278,500,556,500,500,500,500,500,570,500,556,556,556,556,500,556,500],"TI":[250,333,420,500,500,833,778,214,333,333,500,675,250,333,250,278,500,500,500,500,500,500,500,500,500,500,333,333,675,675,675,500,920,611,611,667,722,611,611,722,722,333,444,667,556,833,667,722,611,722,611,500,556,722,611,833,611,556,556,389,278,389,422,500,333,500,500,444,500,444,278,500,500,278,278,444,278,722,500,500,500,500,389,389,278,500,444,667,444,444,389,400,275,400,541,350,500,350,333,500,556,889,500,500,333,1000,500,333,944,350,556,350,350,333,333,556,556,350,500,889,333,980,389,333,667,350,389,556,250,389,500,500,500,500,275,500,333,760,276,500,675,333,760,333,400,675,300,300,333,500,523,250,333,300,310,500,750,750,750,500,611,611,611,611,611,611,889,667,611,611,611,611,333,333,333,333,722,667,722,722,722,722,722,675,722,722,722,722,722,556,611,500,500,500,500,500,500,500,667,444,444,444,444,444,278,278,278,278,500,500,500,500,500,500,500,675,500,500,500,500,500,444,500,444]};
+const ECL_FM = { a4: [595.28, 841.89, 'A4'], letter: [612, 792, 'Lettre US'], b69: [432, 648, '6 × 9 po'] };
+const ECL_WIN = { 0x20AC: 128, 0x201A: 130, 0x0192: 131, 0x201E: 132, 0x2026: 133, 0x2020: 134, 0x2021: 135, 0x02C6: 136, 0x2030: 137, 0x0160: 138, 0x2039: 139, 0x0152: 140, 0x017D: 142, 0x2018: 145, 0x2019: 146, 0x201C: 147, 0x201D: 148, 0x2022: 149, 0x2013: 150, 0x2014: 151, 0x02DC: 152, 0x2122: 153, 0x0161: 154, 0x203A: 155, 0x0153: 156, 0x017E: 158, 0x0178: 159 };
+const ECL_DEC = Object.fromEntries(Object.entries(ECL_WIN).map(([u, c]) => [c, String.fromCodePoint(+u)]));
+const ECL_SUB = { ' ': ' ', ' ': ' ', ' ': ' ', ' ': ' ', ' ': ' ', '‑': '-', '‐': '-', '−': '-', '≈': '~', '→': '->', '←': '<-', '⇒': '=>', '≤': '<=', '≥': '>=', '′': "'", '″': '"', '✓': '', '✔': '', '☐': '', '□': '', '​': '', '️': '', '‍': '' };
+// texte → caractères WinAnsi (les emojis sont retirés, les accents rares simplifiés)
+function eclStr(s) { let o = ''; for (const ch of String(s ?? '').normalize('NFC')) { const c = ch.codePointAt(0);
+    if (c === 9 || c === 10) o += ' '; else if ((c >= 32 && c < 127) || (c >= 160 && c < 256)) o += ch; else if (ECL_WIN[c]) o += String.fromCharCode(ECL_WIN[c]); else if (ECL_SUB[ch] !== undefined) o += ECL_SUB[ch];
+    else { const b = ch.normalize('NFD')[0]; if (b && b.codePointAt(0) < 256 && /\p{L}/u.test(b)) o += b; } }
+  return o.replace(/ {2,}/g, ' '); }
+const eclDec = s => [...String(s)].map(ch => ECL_DEC[ch.charCodeAt(0)] || ch).join('');
+const eclWd = (s, f, sz) => { const W = ECL_W[f]; let w = 0; for (let i = 0; i < s.length; i++) w += W[s.charCodeAt(i) - 32] ?? 500; return w * sz / 1000; };
+const eclHex = h => { const v = parseInt(String(h).replace('#', ''), 16); return [(v >> 16) & 255, (v >> 8) & 255, v & 255]; };
+const eclMix = (a, b, t) => { const A = eclHex(a), B = eclHex(b); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join(''); };
+function eclGam() { try { return (typeof gamAll === 'function' ? gamAll() : []).find(g => g.guideId === eb?.id) || null; } catch (e) { return null; } }
+function eclCfg() { const G = eclGam(); return Object.assign({ fmt: 'a4', pal: G?.pal || 'ocean', bg: 'teinte', font: 'moderne', notes: true, hello: true, key: true }, eb?.cg || {}); }
+const ECL_TX = { fr: { ch: 'CHAPITRE', ck: 'Ma checklist', act: 'ACTION DU JOUR', key: 'À RETENIR', notes: 'MES NOTES', toc: 'Sommaire', hello: 'BIENVENUE', how: 'Comment utiliser ce guide', steps: [['Lisez un chapitre', 'Un chapitre à la fois : quelques minutes suffisent.'], ['Cochez votre checklist', 'Chaque case cochée est un pas concret.'], ['Faites l’action du jour', 'Une seule action simple, aujourd’hui même.']], copy: 'Tous droits réservés. Aucune partie de ce guide ne peut être reproduite sans l’autorisation écrite de l’auteur.', end: 'Bravo !', end2: 'Vous êtes arrivé au bout du guide. Gardez-le près de vous et refaites les actions du jour dès que vous en avez besoin.', more: 'POUR ALLER PLUS LOIN', carnet: 'Suivez vos progrès semaine après semaine avec le carnet assorti.', pack: 'Ou prenez le pack : le guide et le carnet ensemble.', about: 'À propos de l’auteur', gets: 'Ce que vous allez trouver' },
+  en: { ch: 'CHAPTER', ck: 'My checklist', act: 'TODAY’S ACTION', key: 'KEY TAKEAWAY', notes: 'MY NOTES', toc: 'Contents', hello: 'WELCOME', how: 'How to use this guide', steps: [['Read one chapter', 'One chapter at a time: a few minutes is enough.'], ['Tick your checklist', 'Every ticked box is a real step forward.'], ['Do today’s action', 'One simple action, today.']], copy: 'All rights reserved. No part of this guide may be reproduced without the written permission of the author.', end: 'Well done!', end2: 'You have reached the end of the guide. Keep it close and repeat the daily actions whenever you need them.', more: 'GO FURTHER', carnet: 'Track your progress week after week with the matching journal.', pack: 'Or get the pack: the guide and the journal together.', about: 'About the author', gets: 'What you will find inside' } };
+// phrase clé automatique (« À retenir ») : une phrase courte et forte d'un paragraphe (pas le premier)
+function eclKey(B, title) { const tw = new Set(String(title).toLowerCase().match(/\p{L}{4,}/gu) || []); let best = null, bs = -1;
+  B.filter(b => b.t === 'p').slice(1).forEach(b => (b.s.replace(/\*/g, '').match(/[^.!?]+[.!]/g) || []).forEach(s => { s = s.trim(); const n = s.split(/\s+/).length; if (n < 6 || n > 16 || !/^\p{Lu}/u.test(s)) return;
+    const sc = (s.toLowerCase().match(/\p{L}{4,}/gu) || []).filter(w => tw.has(w)).length * 2 + (/(vous|votre|you|your)/i.test(s) ? 1 : 0) + (n <= 12 ? 1 : 0); if (sc > bs) { bs = sc; best = s; } })); return best; }
+
+// ---------- mise en page : des pages faites d'opérations simples (rectangles, cercles, texte), dessinées ensuite en PDF ou à l'écran
+async function eclLayout() {
+  const C = eclCfg(), [W, H] = ECL_FM[C.fmt] || ECL_FM.a4, sm = C.fmt === 'b69', P = PL_PAL[C.pal] || PL_PAL.ocean, [acc, lig, drk] = P, T = ECL_TX[eb.lang === 'en' ? 'en' : 'fr'], G = eclGam();
+  const bg = C.bg === 'blanc' ? '#FFFFFF' : C.bg === 'creme' ? '#FBF7EE' : eclMix(lig, '#FFFFFF', 0.45), card = C.bg === 'blanc' ? lig : '#FFFFFF', ink = '#1F2933', mute = '#5B6470';
+  const F = C.font === 'classique' ? { b: 'T', bb: 'TB', bi: 'TI', h: 'TB' } : { b: 'H', bb: 'HB', bi: 'HI', h: 'HB' };
+  const fs = sm ? 10 : 11.5, lh = fs * 1.55, m = sm ? 44 : 62, x0 = m, cw = W - 2 * m, top = m * 1.05, yb = H - m * 0.95;
+  const pages = []; let pg = null, y = 0, chN = 0;
+  const page = (kind, extra = {}) => { pg = { kind, ops: [], n: pages.length + 1, ...extra }; pages.push(pg); y = top; return pg; };
+  const op = o => pg.ops.push(o);
+  const toks = (s, base = 'b') => { const o = []; ebRuns(s).forEach(r => eclStr(r.s).split(/( +)/).forEach(w => { if (!w) return; if (/^ +$/.test(w)) { if (o.length) o[o.length - 1].sp = 1; return; } o.push({ w, f: r.b && r.i ? F.bb : r.b ? (base === 'h' ? F.h : F.bb) : r.i ? F.bi : base === 'h' ? F.h : base === 'i' ? F.bi : base === 'hb' ? 'HB' : F.b }); })); return o; };
+  const wrap = (tk, width, sz) => { const L = []; let cur = [], cw2 = 0; for (const t of tk) { const w = eclWd(t.w, t.f, sz), sp = eclWd(' ', t.f, sz); if (cur.length && cw2 + sp + w > width) { L.push(cur); cur = []; cw2 = 0; } cw2 += (cur.length ? sp : 0) + w; cur.push({ ...t, ww: w }); } if (cur.length) L.push(cur); return L; };
+  const lineOp = (ln, x, yy, width, sz, c, just, al = 'left') => { const segs = []; ln.forEach((t, i) => { const s = t.w + (i < ln.length - 1 ? ' ' : ''); if (segs.length && segs[segs.length - 1].f === t.f) segs[segs.length - 1].t += s; else segs.push({ t: s, f: t.f }); });
+    const nat = segs.reduce((a, s) => a + eclWd(s.t, s.f, sz), 0), gaps = ln.length - 1; let ws = just && gaps ? (width - nat) / gaps : 0; if (ws > sz * 0.7 || ws < 0) ws = 0; const xx = al === 'center' ? x + (width - nat) / 2 : al === 'right' ? x + width - nat : x; op({ k: 'tx', x: xx, y: yy, segs, sz, c, ws }); };
+  const txt = (s, f, sz, x, yy, c, al = 'left', ls = 0) => { const t = eclStr(s), w = eclWd(t, f, sz) + ls * Math.max(0, t.length - 1); op({ k: 'tx', x: al === 'center' ? x - w / 2 : al === 'right' ? x - w : x, y: yy, segs: [{ t, f }], sz, c, ls }); return w; };
+  const fitLines = (s, base, sz, width, maxL, min) => { let z = sz, L; do { L = wrap(toks(s, base), width, z); z *= 0.93; } while (L.length > maxL && z > min); return [L, z / 0.93]; };
+  const capF = s => String(s || '').replace(/^(\s*\**\s*)(\p{Ll})/u, (a, b, c) => b + c.toUpperCase());
+  const deco = () => { if (pg.kind === 'body') { txt((eb.author || '').toUpperCase(), 'HB', 7.2, x0, m * 0.55, acc, 'left', 1.4); txt(pg.head || '', 'H', 7.2, W - m, m * 0.55, mute, 'right'); op({ k: 'ln', x1: x0, y1: m * 0.55 + 6, x2: W - m, y2: m * 0.55 + 6, s: eclMix(acc, bg, 0.55), lw: 0.6 }); } };
+  const body = () => { page('body', { head: pg?.head }); deco(); };
+  const ensure = h => { if (y + h > yb) { body(); return true; } return false; };
+  const para = (s, opt = {}) => { const sz = opt.sz || fs, l2 = opt.lh || sz * 1.55, xx = x0 + (opt.left || 0), w = cw - (opt.left || 0) - (opt.right || 0), L = wrap(toks(s, opt.base || 'b'), w, sz);
+    L.forEach((ln, i) => { if (y + l2 > yb) body(); lineOp(ln, xx, y + l2 * 0.72, w, sz, opt.c || ink, opt.just !== false && i < L.length - 1, opt.al); y += l2; }); return L.length; };
+  const hasCk = eb.chapters.some(c => ebBlocks(c.text).some(b => b.t === 'ck' || b.t === 'act'));
+
+  // 1) couverture : celle de la gamme (bords prolongés au bon format), sinon une couverture dessinée
+  page('cover'); if (eb.cover) op({ k: 'img', id: 'cover', x: 0, y: 0, w: W, h: H });
+  else { op({ k: 'rect', x: 0, y: 0, w: W, h: H, c: drk }); op({ k: 'rect', x: 0, y: 0, w: W, h: 8, c: acc }); op({ k: 'rect', x: 0, y: H - 8, w: W, h: 8, c: acc });
+    const [TL, tz] = fitLines(eb.title, 'hb', sm ? 34 : 44, W - 2 * m, 4, 18); let yy = H * 0.3; TL.forEach(ln => { lineOp(ln, x0, yy, W - 2 * m, tz, '#FFFFFF', false, 'center'); yy += tz * 1.12; });
+    if (eb.sub) { const [SL, sz2] = fitLines(eb.sub, 'b', sm ? 13 : 16, W - 2.6 * m, 4, 9); yy += 8; SL.forEach(ln => { lineOp(ln, x0 + 0.3 * m, yy, W - 2.6 * m, sz2, eclMix(lig, '#FFFFFF', 0.3), false, 'center'); yy += sz2 * 1.4; }); }
+    const R = Math.min(W * 0.16, (H * 0.82 - yy) * 0.35), cy = (yy + H * 0.86) / 2; op({ k: 'circ', x: W / 2, y: cy, r: R, s: eclMix(drk, acc, 0.35), lw: R * 0.12 }); op({ k: 'arc', x: W / 2, y: cy, r: R, a0: -90, a1: 210, s: acc, lw: R * 0.12 });
+    txt((eb.author || '').toUpperCase(), 'HB', sm ? 11 : 13, W / 2, H - m * 0.9, '#FFFFFF', 'center', 3); }
+
+  // 2) page « Bienvenue » : la promesse + comment utiliser le guide + droits d'auteur
+  if (C.hello) { page('front'); txt(T.hello, 'HB', 8.5, x0, y + 8, acc, 'left', 2.6); y += 26;
+    const [TL, tz] = fitLines(eb.title, 'h', sm ? 20 : 26, cw, 4, 14); TL.forEach(ln => { lineOp(ln, x0, y + tz * 0.9, cw, tz, drk, false); y += tz * 1.18; }); op({ k: 'rect', x: x0, y: y + 8, w: 42, h: 3.5, c: acc }); y += 26;
+    const prom = G?.prom || eb.sub; if (prom) { para(capF(prom), { sz: fs * 1.25, base: 'i', c: ink, just: false }); y += fs; }
+    if (hasCk) { y += fs * 0.8; para(T.how, { sz: fs * 1.3, base: 'h', c: drk, just: false }); y += fs * 0.5;
+      T.steps.forEach(([a, b], i) => { const r = fs * 1.15, cy = y + r + 2; op({ k: 'circ', x: x0 + r, y: cy, r, c: drk }); txt(String(i + 1), 'HB', fs * 1.1, x0 + r, cy + fs * 0.38, '#FFFFFF', 'center'); const yy0 = y; y = yy0 + 1; para(a, { sz: fs * 1.05, base: 'hb', c: drk, left: r * 2 + 12, just: false, lh: fs * 1.4 }); para(b, { sz: fs, c: mute, left: r * 2 + 12, just: false, lh: fs * 1.45 }); y = Math.max(y, yy0 + r * 2 + 6) + fs * 0.7; }); }
+    const bh2 = H * 0.2, by = H - bh2, R2 = bh2 * 0.3;
+    const gets = (G?.gets || []).filter(Boolean); if (gets.length && y + lh * 4 < by - 30) { y += fs * 1.2; para(T.gets, { sz: fs * 1.3, base: 'h', c: drk, just: false }); y += fs * 0.4;
+      for (const g of gets) { const L = wrap(toks(g), cw - fs * 2, fs); if (y + L.length * lh > by - 24) break; const ic = fs * 0.55, cy = y + lh * 0.72 - fs * 0.33; op({ k: 'circ', x: x0 + ic, y: cy, r: ic, c: acc }); op({ k: 'poly', pts: [[x0 + ic * 0.55, cy], [x0 + ic * 0.9, cy + ic * 0.35], [x0 + ic * 1.5, cy - ic * 0.38]], s: '#FFFFFF', lw: ic * 0.3 }); L.forEach(ln => { lineOp(ln, x0 + fs * 2, y + lh * 0.72, cw - fs * 2, fs, ink, false); y += lh; }); y += fs * 0.15; } } op({ k: 'rect', x: 0, y: by, w: W, h: bh2, c: drk }); op({ k: 'rect', x: 0, y: by - 4, w: W, h: 4, c: acc });
+    op({ k: 'circ', x: W - m - R2, y: by + bh2 * 0.45, r: R2, s: eclMix(drk, acc, 0.3), lw: R2 * 0.14 }); op({ k: 'arc', x: W - m - R2, y: by + bh2 * 0.45, r: R2, a0: -90, a1: 150, s: acc, lw: R2 * 0.14 });
+    txt((eb.author || '').toUpperCase(), 'HB', sm ? 10 : 12, x0, by + bh2 * 0.36, '#FFFFFF', 'left', 2.6);
+    const cl = [`© ${eb.year || new Date().getFullYear()} ${eb.author || ''}`.trim(), T.copy, eb.isbn ? 'ISBN : ' + eb.isbn : '', eb.pub || ''].filter(Boolean); let yy = by + bh2 * 0.36 + 18; cl.forEach(l => { wrap(toks(l), cw - R2 * 2 - 20, 7.2).forEach(ln => { lineOp(ln, x0, yy, cw - R2 * 2 - 20, 7.2, eclMix(lig, drk, 0.25), false); yy += 9.5; }); }); }
+
+  // 3) sommaire (rempli quand on connaît les pages)
+  const per = Math.floor((yb - top - 70) / (lh * 1.75)), tocN = Math.max(1, Math.ceil(eb.chapters.length / per)), tocP = []; for (let i = 0; i < tocN; i++) tocP.push(page('toc'));
+
+  // 4) chapitres
+  const starts = [];
+  for (const [ci, c] of eb.chapters.entries()) { const CT = ebCT(c, ci), num = (CT.label.match(/[\dIVXLC]+$/i) || [''])[0], lab = num ? CT.label.slice(0, CT.label.length - num.length).trim().toUpperCase() || T.ch : (CT.label || '').toUpperCase();
+    page('open', { head: (num ? T.ch + ' ' + num + ' · ' : '') + CT.title }); if (pg.head.length > 58) pg.head = pg.head.slice(0, 56).replace(/\s+\S*$/, '') + '…'; starts.push(pg.n);
+    const bh = H * (sm ? 0.27 : 0.25), R = bh * 0.3, rx = W - m - R, ry = bh * 0.52; op({ k: 'rect', x: 0, y: 0, w: W, h: bh, c: drk }); op({ k: 'rect', x: 0, y: bh, w: W, h: 4, c: acc });
+    op({ k: 'circ', x: rx, y: ry, r: R, s: eclMix(drk, acc, 0.3), lw: R * 0.14 }); op({ k: 'arc', x: rx, y: ry, r: R, a0: -90, a1: -90 + 360 * Math.min(1, (ci + 1) / eb.chapters.length), s: acc, lw: R * 0.14 });
+    if (num) txt(num, 'HB', R * 0.95, rx, ry + R * 0.34, '#FFFFFF', 'center');
+    const tw = rx - R - x0 - 18, [TL, tz] = fitLines(CT.title, 'hb', sm ? 19 : 25, tw, 3, 12), blockH = (lab ? 22 : 0) + TL.length * tz * 1.15; let yy = Math.max(m * 0.7, (bh - blockH) / 2);
+    if (lab) { txt(lab, 'HB', 8, x0, yy + 8, acc, 'left', 2.4); yy += 22; } TL.forEach(ln => { lineOp(ln, x0, yy + tz * 0.85, tw, tz, '#FFFFFF', false); yy += tz * 1.15; });
+    y = bh + m * 0.55; let B = ebBlocks(c.text);
+    if (C.key && !B.some(b => b.t === 'q')) { const k = eclKey(B, CT.title), pi = B.reduce((a, b, i) => b.t === 'p' && a.n < 2 ? { n: a.n + 1, i } : a, { n: 0, i: -1 }); if (k && pi.n === 2) B = [...B.slice(0, pi.i + 1), { t: 'q', s: k, auto: 1 }, ...B.slice(pi.i + 1)]; }
+    let firstP = true;
+    for (let bi = 0; bi < B.length; bi++) { const b = B[bi];
+      if (b.t === 'p') { if (firstP) { ensure(fs * 1.15 * 1.5 * 2); para(b.s, { sz: fs * 1.12, c: drk, lh: fs * 1.12 * 1.55 }); firstP = false; } else { ensure(lh * 2); para(b.s); } y += fs * 0.6; }
+      else if (b.t === 'h2' && !/^(ck|act)$/.test(B[bi + 1]?.t || '')) { y += fs * 0.6; ensure(lh * 3.2); op({ k: 'rect', x: x0, y, w: 24, h: 3, c: acc }); y += 9; para(b.s, { sz: fs * 1.25, base: 'h', c: drk, just: false }); y += fs * 0.35; }
+      else if ((b.t === 'h2' && B[bi + 1]?.t === 'ck') || b.t === 'ck') { // carte « Ma checklist » (+ action du jour gardée avec)
+        const ttl = b.t === 'h2' && !/^\s*(check-?list|ma check-?list|my check-?list)\s*$/i.test(b.s) ? b.s : T.ck; let j = b.t === 'h2' ? bi + 1 : bi; const items = []; while (B[j]?.t === 'ck') items.push(B[j++].s);
+        const pd = fs * 1.15, bx = fs * 1.05, iw = cw - pd * 2 - bx - 10, IL = items.map(s => wrap(toks(s), iw, fs)), ch = pd + lh * 1.35 + IL.reduce((a, L) => a + L.length * lh + fs * 0.35, 0) + pd * 0.55;
+        const act = B[j]?.t === 'act' ? B[j] : null, AL = act ? wrap(toks(capF(act.s), 'b'), cw - pd * 2, fs * 1.05) : null, ah = act ? pd * 1.1 + 16 + AL.length * fs * 1.05 * 1.5 + pd * 0.8 : 0;
+        y += fs * 0.5; if (act && ch + 12 + ah <= yb - top) ensure(ch + 12 + ah); else ensure(ch);
+        op({ k: 'rect', x: x0, y, w: cw, h: ch, c: card, r: 10, s: eclMix(acc, card, 0.45), lw: 0.8 }); const ic = fs * 0.78, iy = y + pd + ic * 0.9; op({ k: 'circ', x: x0 + pd + ic, y: iy, r: ic, c: acc }); op({ k: 'poly', pts: [[x0 + pd + ic * 0.55, iy + ic * 0.02], [x0 + pd + ic * 0.9, iy + ic * 0.38], [x0 + pd + ic * 1.5, iy - ic * 0.35]], s: '#FFFFFF', lw: ic * 0.28 });
+        txt(ttl, F.h, fs * 1.15, x0 + pd + ic * 2 + 8, iy + fs * 0.4, drk); let yy = y + pd + lh * 1.35;
+        IL.forEach(L => { op({ k: 'rect', x: x0 + pd, y: yy + lh * 0.72 - bx * 0.82, w: bx, h: bx, c: '#FFFFFF', r: 2.5, s: acc, lw: 1.3 }); L.forEach((ln, i) => { lineOp(ln, x0 + pd + bx + 10, yy + lh * 0.72, iw, fs, ink, false); yy += lh; }); yy += fs * 0.35; }); y += ch;
+        if (act) { y += 12; drawAct(AL, ah); bi = j; } else bi = j - 1; y += fs * 0.8; }
+      else if (b.t === 'act') { const pd = fs * 1.15, AL = wrap(toks(capF(b.s), 'b'), cw - pd * 2, fs * 1.05), ah = pd * 1.1 + 16 + AL.length * fs * 1.05 * 1.5 + pd * 0.8; y += fs * 0.5; ensure(ah); drawAct(AL, ah); y += fs * 0.8; }
+      else if (b.t === 'q') { const pd = fs * 1.1, QL = wrap(toks(b.s, 'i'), cw - pd * 2 - 4, fs * 1.12), qh = pd + 14 + QL.length * fs * 1.12 * 1.5 + pd * 0.7; y += fs * 0.4; ensure(qh);
+        op({ k: 'rect', x: x0, y, w: cw, h: qh, c: card, r: 6 }); op({ k: 'rect', x: x0, y, w: 4, h: qh, c: acc }); txt(T.key, 'HB', 7.4, x0 + pd + 4, y + pd + 4, acc, 'left', 1.6); let yy = y + pd + 14;
+        QL.forEach(ln => { lineOp(ln, x0 + pd + 4, yy + fs * 1.12 * 1.1, cw - pd * 2 - 4, fs * 1.12, drk, false); yy += fs * 1.12 * 1.5; }); y += qh + fs * 0.9; }
+      else if (b.t === 'li') { ensure(lh); op({ k: 'circ', x: x0 + fs * 0.4, y: y + lh * 0.72 - fs * 0.32, r: fs * 0.2, c: acc }); para(b.s, { left: fs * 1.3, just: false }); y += fs * 0.2; }
+      else if (b.t === 'hr') { ensure(lh * 1.5); [-1, 0, 1].forEach(d => op({ k: 'circ', x: W / 2 + d * 12, y: y + lh * 0.6, r: 1.8, c: acc })); y += lh * 1.3; }
+      else if (b.t === 'img' && eb.imgs?.[b.id]) { const im = await eclImg(eb.imgs[b.id]); if (!im) continue; let w = cw, h = w * im.height / im.width; if (h > (yb - top) * 0.45) { h = (yb - top) * 0.45; w = h * im.width / im.height; } ensure(h + fs); op({ k: 'img', id: 'i_' + b.id, x: x0 + (cw - w) / 2, y, w, h }); y += h + fs; }
+    }
+    if (C.notes && yb - y > lh * 5.5) { y += fs * 0.8; txt(T.notes, 'HB', 7.4, x0, y + 6, acc, 'left', 1.6); y += 16; for (let yy = y + lh * 1.25; yy < yb - 4; yy += lh * 1.45) op({ k: 'ln', x1: x0, y1: yy, x2: W - m, y2: yy, s: eclMix(acc, bg, 0.5), lw: 0.6 }); }
+  }
+  function drawAct(AL, ah) { const pd = fs * 1.15; op({ k: 'rect', x: x0, y, w: cw, h: ah, c: drk, r: 10 }); const r = fs * 0.62, cx = x0 + pd + r, cy = y + pd + r * 0.55;
+    op({ k: 'circ', x: cx, y: cy, r, s: acc, lw: 1.3 }); op({ k: 'circ', x: cx, y: cy, r: r * 0.52, s: acc, lw: 1.3 }); op({ k: 'circ', x: cx, y: cy, r: r * 0.18, c: acc }); txt(T.act, 'HB', fs * 0.78, cx + r + 8, cy + fs * 0.28, acc, 'left', 1.6);
+    let yy = y + pd * 1.1 + 16; AL.forEach(ln => { lineOp(ln, x0 + pd, yy + fs * 1.05 * 1.05, cw - pd * 2, fs * 1.05, '#FFFFFF', false); yy += fs * 1.05 * 1.5; }); y += ah; }
+
+  // 5) dernière page : bravo + la suite de la gamme + l'auteur
+  page('end'); y = H * 0.16; const R = sm ? 30 : 38; op({ k: 'circ', x: W / 2, y: y + R, r: R, c: drk }); op({ k: 'poly', pts: [[W / 2 - R * 0.42, y + R * 1.02], [W / 2 - R * 0.1, y + R * 1.34], [W / 2 + R * 0.46, y + R * 0.66]], s: acc, lw: R * 0.16 }); y += R * 2 + 30;
+  txt(T.end, F.h, sm ? 26 : 32, W / 2, y + 20, drk, 'center'); y += 42; para(T.end2, { sz: fs * 1.1, c: ink, just: false, al: 'center', left: cw * 0.08, right: cw * 0.08 }); y += fs * 1.6;
+  if (G?.cTitle) { const pd = fs * 1.2, L1 = wrap(toks(G.cTitle, 'h'), cw - pd * 2, fs * 1.2), L2 = wrap(toks(T.carnet), cw - pd * 2, fs), L3 = G.pTitle ? wrap(toks(T.pack), cw - pd * 2, fs) : [], hh = pd + 16 + L1.length * fs * 1.2 * 1.4 + (L2.length + L3.length) * lh + pd * 0.6;
+    op({ k: 'rect', x: x0, y, w: cw, h: hh, c: card, r: 10, s: eclMix(acc, card, 0.45), lw: 0.8 }); txt(T.more, 'HB', 7.6, x0 + pd, y + pd + 4, acc, 'left', 1.6); let yy = y + pd + 16;
+    L1.forEach(ln => { lineOp(ln, x0 + pd, yy + fs * 1.2 * 1.05, cw - pd * 2, fs * 1.2, drk, false); yy += fs * 1.2 * 1.4; }); [...L2, ...L3].forEach(ln => { lineOp(ln, x0 + pd, yy + lh * 0.72, cw - pd * 2, fs, ink, false); yy += lh; }); y += hh + fs * 1.4; }
+  if (eb.about?.trim()) { para(T.about, { sz: fs * 1.15, base: 'h', c: drk, just: false }); y += 4; eb.about.split('\n').filter(Boolean).forEach(l => { para(l, { just: false }); y += 4; }); }
+  txt((eb.author || '').toUpperCase(), 'HB', 9, W / 2, yb - 4, acc, 'center', 2.6);
+
+  // sommaire : maintenant que les numéros de page sont connus
+  tocP.forEach((P, i) => { pg = P; y = top; if (!i) { txt(T.toc, F.h, sm ? 22 : 28, x0, y + 24, drk); op({ k: 'rect', x: x0, y: y + 36, w: 42, h: 3.5, c: acc }); } y += 60;
+    eb.chapters.slice(i * per, (i + 1) * per).forEach((c, k) => { const ci = i * per + k, CT = ebCT(c, ci), num = (CT.label.match(/[\dIVXLC]+$/i) || [String(ci + 1)])[0], rh = lh * 1.75, pw = Math.max(fs * 2.1, eclWd(num, 'HB', fs) + 12), cy = y + rh / 2, pn = String(starts[ci]);
+      op({ k: 'rect', x: x0, y: cy - fs * 0.95, w: pw, h: fs * 1.9, c: drk, r: fs * 0.95 }); txt(num, 'HB', fs, x0 + pw / 2, cy + fs * 0.36, '#FFFFFF', 'center');
+      const t0 = eclStr(CT.title); let t = t0; const maxw = cw - pw - 14 - 40; while (eclWd(t, F.b, fs * 1.05) > maxw && t.length > 4) t = t.slice(0, -2); if (t !== t0) t = t.replace(/\s+\S*$/, '') + String.fromCharCode(133);
+      const tw2 = eclWd(t, F.b, fs * 1.05); op({ k: 'tx', x: x0 + pw + 14, y: cy + fs * 0.38, segs: [{ t, f: F.b }], sz: fs * 1.05, c: ink, ws: 0 }); const nw = txt(pn, 'HB', fs, W - m, cy + fs * 0.36, acc, 'right');
+      for (let d = x0 + pw + 14 + tw2 + 8; d < W - m - nw - 8; d += 5) op({ k: 'circ', x: d, y: cy + fs * 0.2, r: 0.7, c: eclMix(acc, bg, 0.3) }); y += rh; }); });
+  // numéros de page : une pastille ronde en bas de chaque page (sauf la couverture et la page « Bienvenue »)
+  pages.forEach(P => { if (P.kind === 'cover' || P.kind === 'front') return; pg = P; const r = sm ? 9 : 10.5, cy = H - m * 0.48; op({ k: 'circ', x: W / 2, y: cy, r, c: drk }); txt(String(P.n), 'HB', sm ? 7.5 : 8.5, W / 2, cy + (sm ? 2.7 : 3.1), '#FFFFFF', 'center'); });
+  return { pages, W, H, m, bg, acc, drk, lig, sm, cover: eb.cover || null, imgs: eb.imgs || {} };
+}
+const eclImC = {};
+async function eclImg(u) { if (!u) return null; if (eclImC[u]) return eclImC[u]; const im = await new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = u; }); return eclImC[u] = im; }
+// couverture au bon format : l'image entière, et les bords prolongés (jamais coupée)
+async function eclCoverJpg(L) { const im = await eclImg(L.cover); if (!im) return null; const sc = 2, W = Math.round(L.W * sc * 1.5), H = Math.round(L.H * sc * 1.5), c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+  const s = Math.min(W / im.width, H / im.height), w = im.width * s, h = im.height * s, ox = (W - w) / 2, oy = (H - h) / 2;
+  if (ox > 0.5) { x.drawImage(im, 0, 0, 2, im.height, 0, oy, ox + 1, h); x.drawImage(im, im.width - 2, 0, 2, im.height, ox + w - 1, oy, ox + 1, h); }
+  if (oy > 0.5) { x.drawImage(im, 0, 0, im.width, 2, ox, 0, w, oy + 1); x.drawImage(im, 0, im.height - 2, im.width, 2, ox, oy + h - 1, w, oy + 1); }
+  x.drawImage(im, ox, oy, w, h); return c; }
+
+// ---------- dessin à l'écran (aperçu) : les mêmes opérations que le PDF
+const ECL_CF = { H: ['400', 'normal', 'Helvetica, Arial, sans-serif'], HB: ['700', 'normal', 'Helvetica, Arial, sans-serif'], HI: ['400', 'italic', 'Helvetica, Arial, sans-serif'], T: ['400', 'normal', '"Times New Roman", Times, serif'], TB: ['700', 'normal', '"Times New Roman", Times, serif'], TI: ['400', 'italic', '"Times New Roman", Times, serif'] };
+function eclDraw(x, P, L, imgs = {}) { const { W, H } = L; x.save(); x.fillStyle = P.kind === 'cover' ? L.drk : L.bg; x.fillRect(0, 0, W, H); x.textBaseline = 'alphabetic'; x.textAlign = 'left';
+  const path = o => { x.beginPath(); if (o.r) x.roundRect ? x.roundRect(o.x, o.y, o.w, o.h, o.r) : x.rect(o.x, o.y, o.w, o.h); else x.rect(o.x, o.y, o.w, o.h); };
+  for (const o of P.ops) {
+    if (o.k === 'rect') { path(o); if (o.c) { x.fillStyle = o.c; x.fill(); } if (o.s) { x.strokeStyle = o.s; x.lineWidth = o.lw || 1; x.stroke(); } }
+    else if (o.k === 'circ') { x.beginPath(); x.arc(o.x, o.y, o.r, 0, Math.PI * 2); if (o.c) { x.fillStyle = o.c; x.fill(); } if (o.s) { x.strokeStyle = o.s; x.lineWidth = o.lw || 1; x.stroke(); } }
+    else if (o.k === 'arc') { x.beginPath(); x.arc(o.x, o.y, o.r, o.a0 * Math.PI / 180, o.a1 * Math.PI / 180); x.strokeStyle = o.s; x.lineWidth = o.lw; x.lineCap = 'round'; x.stroke(); x.lineCap = 'butt'; }
+    else if (o.k === 'poly') { x.beginPath(); o.pts.forEach(([a, b], i) => i ? x.lineTo(a, b) : x.moveTo(a, b)); x.strokeStyle = o.s; x.lineWidth = o.lw; x.lineCap = x.lineJoin = 'round'; x.stroke(); x.lineCap = 'butt'; x.lineJoin = 'miter'; }
+    else if (o.k === 'ln') { x.beginPath(); x.moveTo(o.x1, o.y1); x.lineTo(o.x2, o.y2); x.strokeStyle = o.s; x.lineWidth = o.lw; x.stroke(); }
+    else if (o.k === 'img') { const im = imgs[o.id]; if (im) x.drawImage(im, o.x, o.y, o.w, o.h); }
+    else if (o.k === 'tx') { let cx = o.x; x.fillStyle = o.c; for (const sg of o.segs) { const [w, st, fam] = ECL_CF[sg.f]; x.font = `${st} ${w} ${o.sz}px ${fam}`; for (let i = 0; i < sg.t.length; i++) { const ch = sg.t[i]; if (ch !== ' ') x.fillText(eclDec(ch), cx, o.y); cx += eclWd(ch, sg.f, o.sz) + (o.ls || 0) + (ch === ' ' ? o.ws || 0 : 0); } } }
+  } x.restore(); }
+async function eclImgs(L) { const out = {}; for (const P of L.pages) for (const o of P.ops) if (o.k === 'img' && !out[o.id]) { if (o.id === 'cover') out.cover = await eclCoverJpg(L); else out[o.id] = await eclImg(L.imgs[o.id.slice(2)]); } return out; }
+
+// ---------- le fichier PDF (vectoriel, polices standard, images JPEG)
+async function eclPdf(L, imgs) { const { W, H } = L, f2 = v => (Math.round(v * 100) / 100).toString(), Y = v => f2(H - v), rgb = c => eclHex(c).map(v => f2(v / 255)).join(' ');
+  const FN = { H: 'Helvetica', HB: 'Helvetica-Bold', HI: 'Helvetica-Oblique', T: 'Times-Roman', TB: 'Times-Bold', TI: 'Times-Italic' }, FK = Object.keys(FN), esc2 = t => t.replace(/[\\()]/g, '\\$&');
+  const bez = (cx, cy, r, a0, a1) => { let s = ''; const seg = Math.ceil(Math.abs(a1 - a0) / 90); for (let i = 0; i < seg; i++) { const A = (a0 + (a1 - a0) * i / seg) * Math.PI / 180, B = (a0 + (a1 - a0) * (i + 1) / seg) * Math.PI / 180, k = 4 / 3 * Math.tan((B - A) / 4);
+      const p = (a, d = 0) => [cx + r * Math.cos(a) - d * r * Math.sin(a), cy + r * Math.sin(a) + d * r * Math.cos(a)]; const [x1, y1] = p(A), [x2, y2] = p(A, k), [x4, y4] = p(B), [x3, y3] = p(B, -k); if (!i) s += `${f2(x1)} ${Y(y1)} m `; s += `${f2(x2)} ${Y(y2)} ${f2(x3)} ${Y(y3)} ${f2(x4)} ${Y(y4)} c `; } return s; };
+  const rr = o => { const r = Math.min(o.r || 0, o.w / 2, o.h / 2); if (!r) return `${f2(o.x)} ${Y(o.y + o.h)} ${f2(o.w)} ${f2(o.h)} re `; const k = 0.5523 * r, X1 = o.x, X2 = o.x + o.w, Y1 = o.y, Y2 = o.y + o.h;
+    return `${f2(X1 + r)} ${Y(Y1)} m ${f2(X2 - r)} ${Y(Y1)} l ${f2(X2 - r + k)} ${Y(Y1)} ${f2(X2)} ${Y(Y1 + r - k)} ${f2(X2)} ${Y(Y1 + r)} c ${f2(X2)} ${Y(Y2 - r)} l ${f2(X2)} ${Y(Y2 - r + k)} ${f2(X2 - r + k)} ${Y(Y2)} ${f2(X2 - r)} ${Y(Y2)} c ${f2(X1 + r)} ${Y(Y2)} l ${f2(X1 + r - k)} ${Y(Y2)} ${f2(X1)} ${Y(Y2 - r + k)} ${f2(X1)} ${Y(Y2 - r)} c ${f2(X1)} ${Y(Y1 + r)} l ${f2(X1)} ${Y(Y1 + r - k)} ${f2(X1 + r - k)} ${Y(Y1)} ${f2(X1 + r)} ${Y(Y1)} c h `; };
+  const paint = o => o.c && o.s ? `${rgb(o.c)} rg ${rgb(o.s)} RG ${f2(o.lw || 1)} w B\n` : o.c ? `${rgb(o.c)} rg f\n` : `${rgb(o.s)} RG ${f2(o.lw || 1)} w S\n`;
+  const IM = {}, imIds = Object.keys(imgs).filter(k => imgs[k]);
+  for (const [i, k] of imIds.entries()) { const src = imgs[k], c = src instanceof HTMLCanvasElement ? src : (() => { const cv = document.createElement('canvas'); cv.width = src.naturalWidth || src.width; cv.height = src.naturalHeight || src.height; const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(src, 0, 0); return cv; })();
+    const b = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9)); IM[k] = { n: 'Im' + (i + 1), w: c.width, h: c.height, d: new Uint8Array(await b.arrayBuffer()) }; }
+  const streams = L.pages.map(P => { let s = `${rgb(P.kind === 'cover' ? L.drk : L.bg)} rg 0 0 ${f2(W)} ${f2(H)} re f\n`;
+    for (const o of P.ops) {
+      if (o.k === 'rect') s += rr(o) + paint(o);
+      else if (o.k === 'circ') s += bez(o.x, o.y, o.r, 0, 360) + 'h ' + paint(o);
+      else if (o.k === 'arc') s += `1 J ${bez(o.x, o.y, o.r, o.a0, o.a1)}${rgb(o.s)} RG ${f2(o.lw)} w S 0 J\n`;
+      else if (o.k === 'poly') s += `1 J 1 j ${o.pts.map(([a, b], i) => `${f2(a)} ${Y(b)} ${i ? 'l' : 'm'}`).join(' ')} ${rgb(o.s)} RG ${f2(o.lw)} w S 0 J 0 j\n`;
+      else if (o.k === 'ln') s += `${f2(o.x1)} ${Y(o.y1)} m ${f2(o.x2)} ${Y(o.y2)} l ${rgb(o.s)} RG ${f2(o.lw)} w S\n`;
+      else if (o.k === 'img' && IM[o.id]) s += `q ${f2(o.w)} 0 0 ${f2(o.h)} ${f2(o.x)} ${Y(o.y + o.h)} cm /${IM[o.id].n} Do Q\n`;
+      else if (o.k === 'tx') s += `BT ${rgb(o.c)} rg ${f2(o.ls || 0)} Tc ${f2(o.ws || 0)} Tw ${f2(o.x)} ${Y(o.y)} Td ${o.segs.map(g => `/F${FK.indexOf(g.f) + 1} ${f2(o.sz)} Tf (${esc2(g.t)}) Tj`).join(' ')} ET\n`;
+    } return s; });
+  const zip = async s => { try { if (typeof CompressionStream === 'undefined') return null; const b = new Blob([Uint8Array.from(s, ch => ch.charCodeAt(0))]).stream().pipeThrough(new CompressionStream('deflate')); return new Uint8Array(await new Response(b).arrayBuffer()); } catch (e) { return null; } };
+  const parts = [], offs = []; let len = 0; const add = p => { const u = typeof p === 'string' ? Uint8Array.from(p, ch => ch.charCodeAt(0) & 255) : p; parts.push(u); len += u.length; };
+  const N0 = 3, fontObj = N0, imObj = fontObj + FK.length, pageObj = imObj + imIds.length, total = pageObj + L.pages.length * 2;
+  const obj = (n, body) => { offs[n] = len; add(`${n} 0 obj\n`); (Array.isArray(body) ? body : [body]).forEach(add); add('\nendobj\n'); };
+  add('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+  obj(1, `<< /Type /Catalog /Pages 2 0 R >>`);
+  obj(2, `<< /Type /Pages /Count ${L.pages.length} /Kids [${L.pages.map((p, i) => `${pageObj + i * 2} 0 R`).join(' ')}] >>`);
+  FK.forEach((k, i) => obj(fontObj + i, `<< /Type /Font /Subtype /Type1 /BaseFont /${FN[k]} /Encoding /WinAnsiEncoding >>`));
+  imIds.forEach((k, i) => { const m = IM[k]; obj(imObj + i, [`<< /Type /XObject /Subtype /Image /Width ${m.w} /Height ${m.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${m.d.length} >>\nstream\n`, m.d, '\nendstream']); });
+  const res = `<< /Font << ${FK.map((k, i) => `/F${i + 1} ${fontObj + i} 0 R`).join(' ')} >>${imIds.length ? ` /XObject << ${imIds.map((k, i) => `/${IM[k].n} ${imObj + i} 0 R`).join(' ')} >>` : ''} >>`;
+  for (let i = 0; i < L.pages.length; i++) { const n = pageObj + i * 2, z = await zip(streams[i]);
+    obj(n, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${f2(W)} ${f2(H)}] /Resources ${res} /Contents ${n + 1} 0 R >>`);
+    obj(n + 1, z ? [`<< /Length ${z.length} /Filter /FlateDecode >>\nstream\n`, z, '\nendstream'] : `<< /Length ${streams[i].length} >>\nstream\n${streams[i]}\nendstream`); }
+  const info = total; obj(info, `<< /Title (${esc2(eclStr(eb.title))}) /Author (${esc2(eclStr(eb.author))}) /Producer (SocialPages) >>`);
+  const xref = len; add(`xref\n0 ${info + 1}\n0000000000 65535 f \n`); for (let n = 1; n <= info; n++) add(String(offs[n]).padStart(10, '0') + ' 00000 n \n');
+  add(`trailer\n<< /Size ${info + 1} /Root 1 0 R /Info ${info} 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  const out = new Uint8Array(len); let o2 = 0; parts.forEach(p => { out.set(p, o2); o2 += p.length; }); return out; }
+
+// ---------- dans le Studio Ebooks › 📤 Publier
+const ECL_FMN = { a4: 'A4', letter: 'Lettre US', b69: '6 × 9 (téléphone)' }, ECL_BG = { teinte: 'Teinté', creme: 'Crème', blanc: 'Blanc' }, ECL_FT = { moderne: 'Moderne', classique: 'Classique' };
+function eclSet(k, v) { eb.cg = { ...eclCfg(), [k]: v }; ebSaveSoon(); ebRender(); }
+function eclBox() { const C = eclCfg(), ch = (k, O) => Object.entries(O).map(([v, n]) => `<button type="button" class="${C[k] === v ? 'on' : ''}" onclick="eclSet('${k}','${v}')">${n}</button>`).join(''), tg = (k, n) => `<label class="afchk" style="display:flex;align-items:center;gap:8px;text-align:left;margin:4px 0"><input type="checkbox" style="width:auto;flex:none;margin:0" ${C[k] ? 'checked' : ''} onchange="eclSet('${k}',this.checked)"> ${n}</label>`;
+  return `<div class="box" id="ecl-box"><h3 class="cvh">🎨 Guide PDF en couleurs (à vendre en direct)</h3><p class="mt">Un beau PDF numérique aux couleurs de votre marque : couverture, page « Bienvenue », sommaire, ouverture de chapitre colorée, checklist, action du jour, « À retenir », lignes pour les notes. Texte net (vrai texte, pas une image) et fichier léger.</p>
+    <p class="mt" style="font-weight:700;margin:8px 0 4px">Format</p><div class="afchips">${ch('fmt', ECL_FMN)}</div>
+    <p class="mt" style="font-weight:700;margin:8px 0 4px">Couleurs</p><div class="afchips">${Object.entries(PL_PAL).map(([k, p]) => `<button type="button" class="${C.pal === k ? 'on' : ''}" onclick="eclSet('pal','${k}')"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${p[0]};border:2px solid ${p[2]};vertical-align:-2px"></span> ${k}</button>`).join('')}</div>
+    <p class="mt" style="font-weight:700;margin:8px 0 4px">Fond des pages</p><div class="afchips">${ch('bg', ECL_BG)}</div>
+    <p class="mt" style="font-weight:700;margin:8px 0 4px">Police</p><div class="afchips">${ch('font', ECL_FT)}</div>
+    ${tg('hello', 'Page « Bienvenue » (promesse + comment utiliser le guide)')}${tg('key', '« À retenir » : une phrase clé par chapitre (si le chapitre n’en a pas)')}${tg('notes', 'Lignes « Mes notes » à la fin des chapitres')}
+    <div class="grid2" style="margin-top:8px"><button class="soft" onclick="eclPreview()">👀 Aperçu</button><button class="pill" style="background:${(PL_PAL[C.pal] || PL_PAL.ocean)[2]}" onclick="eclMake()">🎨 Créer le PDF couleur</button></div></div>`; }
+(() => { const f0 = ebPub; ebPub = function (el) { const r = f0.apply(this, arguments); try { if ((eb.kind || 'roman') === 'roman') el.insertAdjacentHTML('afterbegin', eclBox()); } catch (e) {} return r; }; })();
+async function eclPreview() { if (!ebHas()) return toast('Le livre est vide.'); toast('⏳ Mise en page…', 1500); const L = await eclLayout(), I = await eclImgs(L), C = eclCfg();
+  openM(`<h3>👀 Guide en couleurs</h3><p class="mt">${L.pages.length} pages · ${ECL_FMN[C.fmt]} · aperçu (les lettres peuvent être un peu différentes à l’écran ; le PDF est net)</p><div id="ecl-pv" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"></div><button class="pill" style="width:100%;margin-top:10px" onclick="closeM();eclMake()">🎨 Créer le PDF couleur</button><button class="pbtn gray" onclick="closeM()">Fermer</button>`); $('modal-box').classList.add('mwide');
+  for (const P of L.pages) { const c = document.createElement('canvas'), sc = 2.2 * 170 / L.W; c.width = Math.round(L.W * sc); c.height = Math.round(L.H * sc); c.style.cssText = 'width:100%;border-radius:4px;box-shadow:0 1px 4px rgba(0,0,0,.25)'; const x = c.getContext('2d'); x.scale(sc, sc); eclDraw(x, P, L, I); $('ecl-pv')?.appendChild(c); await new Promise(r => setTimeout(r, 0)); } }
+async function eclMake() { if (!ebHas()) return toast('Le livre est vide.'); openM(`<h3>🎨 Guide PDF en couleurs</h3><div class="svprog"><i id="ecl-bar" style="width:20%"></i></div><p class="mt" id="ecl-msg">Mise en page…</p><div id="ecl-out"></div>`);
+  try { const L = await eclLayout(); $('ecl-bar').style.width = '50%'; $('ecl-msg').textContent = 'Fabrication du PDF…'; const I = await eclImgs(L), bytes = await eclPdf(L, I), C = eclCfg();
+    const f = new File([bytes], (eb.title || 'guide').replace(/[^\wÀ-ſ-]+/g, '-').slice(0, 50) + `-guide-couleur-${C.fmt === 'b69' ? '6x9' : C.fmt}.pdf`, { type: 'application/pdf' }); window.eclFile = f; $('ecl-bar').style.width = '100%';
+    $('ecl-msg').textContent = `✅ ${L.pages.length} pages · ${ECL_FMN[C.fmt]} · ${f.size > 1048576 ? (f.size / 1048576).toFixed(1) + ' Mo' : Math.max(1, Math.round(f.size / 1024)) + ' Ko'}`;
+    $('ecl-out').innerHTML = `<div class="grid2" style="margin-top:8px"><button class="pill" onclick="spSave([window.eclFile])">⬇️ Télécharger le PDF</button><button class="soft" onclick="spShare([window.eclFile],'Mon guide')">📤 Partager</button></div><p class="mt" style="font-size:12px">Pour le vendre avec téléchargement automatique : ouvrez votre produit › 📦 Livraison automatique › envoyez ce PDF.</p><button class="pbtn gray" onclick="closeM()">Fermer</button>`;
+  } catch (e) { $('ecl-msg').textContent = '⚠️ ' + (e.message || e); } }
 
 window.addEventListener('pagehide', () => { if (live) leaveLive(true); });
 
