@@ -10343,7 +10343,7 @@ if (typeof PLT === 'object') PLT.prog = [['carnet de suivi', 'programme 8 semain
   const col2 = (y, h, gap = u * 0.15) => [{ x: m, y, w: (C.IW - gap) / 2, h }, { x: m + (C.IW + gap) / 2, y, w: (C.IW - gap) / 2, h }], col3 = (y, h, gap = u * 0.12) => [0, 1, 2].map(i => ({ x: m + i * (C.IW + gap) / 3, y, w: (C.IW - 2 * gap) / 3, h })); let y;
   if (pg.k === 'gStart') { y = plHead(C, T.gStart); const h = B - y; plLines(C, plPanel(C, m, y, C.IW, h * 0.2, T.why), 3); plTable(C, plPanel(C, m, y + h * 0.23, C.IW, h * 0.34, T.now), [3, 2, 2], 6, [T.meas, T.today, T.target]); plLines(C, plPanel(C, m, y + h * 0.6, C.IW, h * 0.2, T.goalN), 3); plCircles(C, plPanel(C, m, y + h * 0.83, C.IW, h * 0.17, T.mydays), 7, 7, T.d1); }
   else if (pg.k === 'gSess') { y = plHead(C, `${se} ${pg.j || ''} · ${T.wk} ${pg.w || ''}`, false); const h = B - y; col3(y, u * 0.62).forEach((R, i) => plLines(C, plPanel(C, R.x, R.y, R.w, R.h, [T.date, T.hour, T.place][i]), 1)); const y2 = y + u * 0.75;
-    plTable(C, plPanel(C, m, y2, C.IW, (B - y2) * 0.7, ''), [4, 1.2, 1.2, 0.9], 10, [T.exo, T.sets, T.reps, '✓'], { boxes: 1 }); const y3 = y2 + (B - y2) * 0.73, [a, b] = col2(y3, B - y3); plLines(C, plPanel(C, a.x, a.y, a.w, a.h, T.feel), 2); plCircles(C, plPanel(C, b.x, b.y, b.w, b.h, T.energy), 5, 5, ['1', '2', '3', '4', '5']); }
+    const cols = Array.isArray(cbk.plCols) && cbk.plCols.filter(Boolean).length >= 2 ? cbk.plCols.filter(Boolean).slice(0, 4) : [T.exo, T.sets, T.reps]; plTable(C, plPanel(C, m, y2, C.IW, (B - y2) * 0.7, ''), [cols.length > 3 ? 3 : 4, ...cols.slice(1).map(() => cols.length > 3 ? 1.6 : 1.3), 0.9], 10, [...cols, '✓'], { boxes: 1 }); const y3 = y2 + (B - y2) * 0.73, [a, b] = col2(y3, B - y3); plLines(C, plPanel(C, a.x, a.y, a.w, a.h, T.feel), 2); plCircles(C, plPanel(C, b.x, b.y, b.w, b.h, T.energy), 5, 5, ['1', '2', '3', '4', '5']); }
   else if (pg.k === 'gRev') { y = plHead(C, `${T.gRev} ${pg.w || ''}`, false); const h = B - y; plCircles(C, plPanel(C, m, y, C.IW, h * 0.2, T.done), 7, 7, T.d1); plLines(C, plPanel(C, m, y + h * 0.23, C.IW, h * 0.24, T.win), 4); plLines(C, plPanel(C, m, y + h * 0.5, C.IW, h * 0.24, T.hard), 4); plLines(C, plPanel(C, m, y + h * 0.77, C.IW, h * 0.23, T.next), 3); }
   else { y = plHead(C, T.gEnd, false); const h = B - y; plTable(C, plPanel(C, m, y, C.IW, h * 0.38, ''), [3, 2, 2], 6, [T.meas, T.start0, T.end0]); plLines(C, plPanel(C, m, y + h * 0.42, C.IW, h * 0.3, T.became), 5); plLines(C, plPanel(C, m, y + h * 0.76, C.IW, h * 0.24, T.nextStep), 3); }
   plFont(C, u * 0.1, 600); x.fillStyle = '#9CA3AF'; x.textAlign = 'center'; x.fillText(cbk.author ? `© ${cbk.author}` : '', W / 2, H - m * 0.72); x.textAlign = 'left'; }; })();
@@ -19868,10 +19868,15 @@ async function svlgGo() { if (!svmR?.d) return; const own = skv.scenes.filter(s 
 // SocialPages n'a pas d'IA d'écriture payante : on utilise votre ChatGPT/Claude gratuit, sans clé, et l'appli met tout en forme.
 const GAM_TON = { doux: ['🤗 Doux et encourageant', 'doux, chaleureux et encourageant'], direct: ['💪 Direct et motivant', 'direct, motivant et concret, phrases courtes'], expert: ['🎓 Expert et rassurant', 'expert, précis et rassurant'] };
 const GAM_STY = { sombre: '🖤 Luxe sombre', clair: '🤍 Clair et doux' };
+// carnet assorti au sujet : programme de séances (colonnes proposées par ChatGPT) ou un planner existant (budget, TDAH, repas…)
+const GAM_CAR = () => ({ auto: '✨ Auto (selon le sujet)', prog: '📈 Programme de séances / suivi', ...Object.fromEntries(Object.entries(PL_NICHE).filter(([k]) => k !== 'prog' && k !== 'hebdo')) });
+const GAM_CKW = [[/sport|s[ée]ance|entra[iî]n|muscu|course à pied|yoga|pilates|fitness|cardio|marche|workout|exercis|training|running/i, 'prog'], [/budget|argent|d[ée]pense|[ée]pargn|dette|salaire|revenu|money|debt|saving|finance/i, 'budget'], [/tdah|concentration|procrastin|organisation|organiser|adhd|focus|productivit/i, 'tdah'],
+  [/repas|menu|cuisine|recette|courses|meal|cook|recipe|grocer/i, 'repas'], [/enseignant|professeur|instit|classe|teacher|classroom/i, 'prof'], [/infirmi|garde|travail post[ée]|horaires d[ée]cal|nurse|shift work/i, 'poste']];
+function gamCarOf(G) { if (G.carnet && G.carnet !== 'auto' && (G.carnet === 'prog' || PL_NICHE[G.carnet])) return G.carnet; const t = `${G.subj} ${G.pub}`; for (const [re, k] of GAM_CKW) if (re.test(t)) return k; return 'prog'; }
 const gamAll = () => { try { return JSON.parse(localStorage.getItem('sp_gammes') || '[]'); } catch (e) { return []; } };
 const gamPut = G => { const A = gamAll().filter(g => g.id !== G.id); A.unshift(G); try { localStorage.setItem('sp_gammes', JSON.stringify(A.slice(0, 20))); } catch (e) { toast('⚠️ Mémoire pleine : supprimez une ancienne gamme.'); } };
 let gam = null;
-function gamNew() { return { id: 'g' + skId(), brand: '', who: '', pub: '', subj: '', ton: 'direct', sty: 'sombre', pal: 'ocean', lang: 'fr', weeks: 8, per: 3, sess: 'Séance' }; }
+function gamNew() { return { id: 'g' + skId(), brand: '', who: '', pub: '', subj: '', ton: 'direct', sty: 'sombre', pal: 'ocean', lang: 'fr', weeks: 8, per: 3, sess: 'Séance', carnet: 'auto' }; }
 // ---------- le prompt (format strict, relu par l'appli)
 function gamPrompt(G) { const en = G.lang === 'en', T = (GAM_TON[G.ton] || GAM_TON.direct)[1];
   if (en) return `You are an expert in digital products. Brand: ${G.brand} (${G.who || 'a coach'}). Audience: ${G.pub}. Topic: ${G.subj}. Tone: ${T}. Language: English.
@@ -19895,7 +19900,7 @@ DELIVERY EMAIL:
 (short email sent with the download link: thank the buyer, tell them to read chapter 1 today and do one action)
 GUIDE HOOKS:
 1. … (10 first sentences for short videos that stop the scroll)
-JOURNAL TITLE: … (a ${G.weeks}-week tracking journal that goes with the guide)
+JOURNAL TITLE: … (a ${G.weeks}-week tracking journal that goes with the guide)${gamCarOf(G) === 'prog' ? `\nJOURNAL COLUMNS: (3 or 4 short column titles for each session page, separated by « | », suited to the topic, e.g. sport: Exercise | Sets | Reps)\nSESSION WORD: (one word: Session, Day, Lesson, Review…)` : ''}
 JOURNAL HOOKS:
 1. … (10)
 PACK TITLE: …
@@ -19922,7 +19927,7 @@ EMAIL DE LIVRAISON :
 (court e-mail envoyé avec le lien de téléchargement : remercier, dire de lire le chapitre 1 aujourd'hui et de faire une seule action)
 ACCROCHES GUIDE :
 1. … (10 premières phrases de vidéos courtes, qui arrêtent le pouce)
-TITRE CARNET : … (carnet de suivi sur ${G.weeks} semaines qui accompagne le guide)
+TITRE CARNET : … (carnet de suivi sur ${G.weeks} semaines qui accompagne le guide)${gamCarOf(G) === 'prog' ? `\nCOLONNES CARNET : (3 ou 4 titres de colonnes courts pour chaque page de séance, séparés par « | », adaptés au sujet ; ex. sport : Exercice | Séries | Répétitions)\nMOT SÉANCE : (un seul mot : Séance, Journée, Leçon, Révision…)` : ''}
 ACCROCHES CARNET :
 1. … (10)
 TITRE PACK : …
@@ -19938,14 +19943,14 @@ function gamParse(txt, lang) { const t = String(txt || '').replace(/\r/g, ''), e
   const title = one(head, ['TITRE', 'TITLE']), sub = one(head, ['SOUS-TITRE', 'SUBTITLE']), prom = one(head, ['PROMESSE', 'PROMISE']);
   const body = head.split('\n').filter(l => !/^\s*\**\s*(TITRE|SOUS-TITRE|PROMESSE|TITLE|SUBTITLE|PROMISE)\s*\**\s*[:：]/i.test(l)).join('\n').trim(), chapters = body ? ebSplit(body) : [];
   return { title, sub, prom, chapters, page: one(sale, ['TITRE DE PAGE', 'PAGE TITLE']), gets: list(block(sale, ['CE QUE VOUS OBTENEZ', 'WHAT YOU GET'])), mail: block(sale, ['EMAIL DE LIVRAISON', 'E-MAIL DE LIVRAISON', 'DELIVERY EMAIL']),
-    hooksG: list(block(sale, ['ACCROCHES GUIDE', 'GUIDE HOOKS'])).slice(0, 10), cTitle: one(sale, ['TITRE CARNET', 'JOURNAL TITLE']), hooksC: list(block(sale, ['ACCROCHES CARNET', 'JOURNAL HOOKS'])).slice(0, 10), pTitle: one(sale, ['TITRE PACK', 'PACK TITLE']), pDesc: block(sale, ['DESCRIPTION PACK', 'PACK DESCRIPTION']) }; }
+    hooksG: list(block(sale, ['ACCROCHES GUIDE', 'GUIDE HOOKS'])).slice(0, 10), cTitle: one(sale, ['TITRE CARNET', 'JOURNAL TITLE']), hooksC: list(block(sale, ['ACCROCHES CARNET', 'JOURNAL HOOKS'])).slice(0, 10), pTitle: one(sale, ['TITRE PACK', 'PACK TITLE']), pDesc: block(sale, ['DESCRIPTION PACK', 'PACK DESCRIPTION']), cols: one(sale, ['COLONNES CARNET', 'JOURNAL COLUMNS']).split(/[|｜]/).map(c => c.replace(/[«»"“”]/g, '').trim()).filter(c => c && c.length < 30).slice(0, 4), sessW: one(sale, ['MOT SÉANCE', 'MOT SEANCE', 'SESSION WORD']).replace(/[«»"“”.]/g, '').split(/\s+/)[0] || '' }; }
 // ---------- couvertures de la même marque (guide 1600×2560, carnet 1600×2560, pack carré 1600×1600)
 async function gamCover(G, kind, opt = {}) { try { await document.fonts?.load?.('400 40px Anton'); await document.fonts?.load?.('600 40px Montserrat'); } catch (e) {}
   const P = PL_PAL[G.pal] || PL_PAL.ocean, dark = G.sty !== 'clair', W = 1600, H = kind === 'pack' ? 1600 : 2560, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'), en = G.lang === 'en';
   const g = x.createLinearGradient(0, 0, W * 0.3, H); if (dark) { g.addColorStop(0, '#0B0F19'); g.addColorStop(1, P[2]); } else { g.addColorStop(0, '#FFFFFF'); g.addColorStop(1, P[1]); } x.fillStyle = g; x.fillRect(0, 0, W, H);
   const ink = dark ? '#FFFFFF' : P[2], acc = P[0], wrap = (t, f, max) => { x.font = f; const L = [[]]; let lw = 0; String(t).split(/\s+/).forEach(w => { const ww = x.measureText(w + ' ').width; if (lw + ww > max && L[L.length - 1].length) { L.push([]); lw = 0; } L[L.length - 1].push(w); lw += ww; }); return L.map(l => l.join(' ')); };
   x.fillStyle = acc; x.fillRect(0, 0, W, H * 0.012); x.fillRect(0, H - H * 0.012, W, H * 0.012); x.textAlign = 'center';
-  const lab = { guide: en ? 'PRACTICAL GUIDE' : 'GUIDE PRATIQUE', carnet: en ? `${G.weeks}-WEEK TRACKING JOURNAL` : `CARNET DE SUIVI · ${G.weeks} SEMAINES`, pack: en ? 'THE COMPLETE PACK' : 'LE PACK COMPLET' }[kind];
+  const lab = { guide: en ? 'PRACTICAL GUIDE' : 'GUIDE PRATIQUE', carnet: (G.car || gamCarOf(G)) !== 'prog' ? (en ? 'MATCHING PLANNER' : 'CARNET À REMPLIR') : en ? `${G.weeks}-WEEK TRACKING JOURNAL` : `CARNET DE SUIVI · ${G.weeks} SEMAINES`, pack: en ? 'THE COMPLETE PACK' : 'LE PACK COMPLET' }[kind];
   x.font = `600 ${W * 0.032}px Montserrat, Arial, sans-serif`; if (x.letterSpacing !== undefined) x.letterSpacing = W * 0.008 + 'px'; const lw = x.measureText(lab).width + W * 0.08, ly = H * (kind === 'pack' ? 0.1 : 0.12); x.strokeStyle = acc; x.lineWidth = W * 0.004; x.strokeRect(W / 2 - lw / 2, ly - W * 0.045, lw, W * 0.07); x.fillStyle = acc; x.fillText(lab, W / 2, ly + W * 0.005); if (x.letterSpacing !== undefined) x.letterSpacing = '0px';
   const title = (opt.title || '').toUpperCase(), maxL = kind === 'pack' ? 2 : 4; let fs = W * (kind === 'pack' ? 0.1 : 0.12), L; do { L = wrap(title, `400 ${fs}px Anton, Impact, sans-serif`, W * 0.84); fs *= 0.92; } while (L.length > maxL && fs > W * 0.045); fs /= 0.92;
   let y = kind === 'pack' ? H * 0.25 : H * 0.27; x.fillStyle = ink; x.font = `400 ${fs}px Anton, Impact, sans-serif`; L.forEach(l => { x.fillText(l, W / 2, y); y += fs * 1.05; });
@@ -19955,7 +19960,7 @@ async function gamCover(G, kind, opt = {}) { try { await document.fonts?.load?.(
   const top = y + W * 0.03, bot = H - H * 0.12, free = Math.max(W * 0.12, bot - top), R = Math.min(W * 0.2, free * 0.42), cy = top + free / 2;
   if (kind === 'pack' && opt.imgs?.length) { const [a, b] = opt.imgs, ph = Math.min(H * 0.55, free * 0.92), pw = ph * 0.625; [[b, -0.08, W / 2 + pw * 0.42], [a, 0.05, W / 2 - pw * 0.42]].forEach(([im, r, cx]) => { if (!im) return; x.save(); x.translate(cx, cy); x.rotate(r); x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = W * 0.04; x.drawImage(im, -pw / 2, -ph / 2, pw, ph); x.restore(); }); }
   else if (R) { x.save(); x.strokeStyle = acc; x.globalAlpha = 0.9; x.lineWidth = W * 0.022; x.beginPath(); x.arc(W / 2, cy, R, -Math.PI * 0.5, Math.PI * (kind === 'carnet' ? 0.9 : 1.2)); x.stroke(); x.globalAlpha = 0.25; x.beginPath(); x.arc(W / 2, cy, R, 0, Math.PI * 2); x.stroke(); x.restore();
-    const k = R / (W * 0.2); x.fillStyle = ink; x.font = `400 ${W * 0.11 * k}px Anton, Impact, sans-serif`; x.fillText(kind === 'carnet' ? String(G.weeks) : String(opt.n || 8), W / 2, cy + W * 0.035 * k); x.font = `600 ${W * 0.026 * k}px Montserrat, Arial, sans-serif`; x.fillText(kind === 'carnet' ? (en ? 'WEEKS' : 'SEMAINES') : (en ? 'CHAPTERS + CHECKLISTS' : 'CHAPITRES + CHECKLISTS'), W / 2, cy + W * 0.085 * k); }
+    const k = R / (W * 0.2); x.fillStyle = ink; x.font = `400 ${W * 0.11 * k}px Anton, Impact, sans-serif`; const npl = kind === 'carnet' && (G.car || gamCarOf(G)) !== 'prog'; if (npl) { x.font = `${W * 0.12 * k}px "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif`; x.fillText((PL_NICHE[G.car || gamCarOf(G)] || '📅').split(' ')[0], W / 2, cy + W * 0.04 * k); } else x.fillText(kind === 'carnet' ? String(G.weeks) : String(opt.n || 8), W / 2, cy + W * 0.035 * k); x.font = `600 ${W * 0.026 * k}px Montserrat, Arial, sans-serif`; if (!npl) x.fillText(kind === 'carnet' ? (en ? 'WEEKS' : 'SEMAINES') : (en ? 'CHAPTERS + CHECKLISTS' : 'CHAPITRES + CHECKLISTS'), W / 2, cy + W * 0.085 * k); }
   x.fillStyle = acc; x.fillRect(W * 0.3, H - H * 0.085, W * 0.4, W * 0.004); x.fillStyle = ink; x.font = `600 ${W * 0.04}px Montserrat, Arial, sans-serif`; if (x.letterSpacing !== undefined) x.letterSpacing = W * 0.012 + 'px'; x.fillText((G.brand || '').toUpperCase(), W / 2, H - H * 0.045); if (x.letterSpacing !== undefined) x.letterSpacing = '0px';
   return c; }
 const gamImg = u => new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = u; });
@@ -19964,10 +19969,11 @@ async function gamBuild(G, txt) { const R = gamParse(txt, G.lang); if (R.chapter
   const en = G.lang === 'en'; await ebSave?.(); const b = ebNew(); b.title = R.title || G.subj; b.sub = R.sub || R.prom || ''; b.author = G.brand; b.lang = G.lang; b.kind = 'roman'; b.trim = '6x9'; b.paper = 'white'; b.font = G.sty === 'clair' ? 'lora' : 'merri'; b.chapters = R.chapters;
   b.desc = [R.page, R.prom, R.gets.length ? (en ? 'What you get:' : 'Ce que vous obtenez :') + '\n' + R.gets.map(s => '✓ ' + s).join('\n') : ''].filter(Boolean).join('\n\n'); b.drop = false; eb = b;
   b.cover = (await gamCover(G, 'guide', { title: b.title, sub: b.sub, n: R.chapters.length })).toDataURL('image/jpeg', 0.9); await ebSave();
-  Object.assign(G, { guideId: b.id, gTitle: b.title, gSub: b.sub, prom: R.prom, page: R.page, gets: R.gets, mail: R.mail, hooksG: R.hooksG, cTitle: R.cTitle || (en ? `${G.weeks}-week tracking journal` : `Carnet de suivi ${G.weeks} semaines`), hooksC: R.hooksC, pTitle: R.pTitle || (en ? 'The complete pack' : 'Le pack complet'), pDesc: R.pDesc, nCh: R.chapters.length, nCk: R.chapters.reduce((a, c) => a + ebBlocks(c.text).filter(q => q.t === 'ck').length, 0), nAct: R.chapters.reduce((a, c) => a + ebBlocks(c.text).filter(q => q.t === 'act').length, 0), made: Date.now() });
+  Object.assign(G, { guideId: b.id, gTitle: b.title, gSub: b.sub, prom: R.prom, page: R.page, gets: R.gets, mail: R.mail, hooksG: R.hooksG, cTitle: R.cTitle || (en ? `${G.weeks}-week tracking journal` : `Carnet de suivi ${G.weeks} semaines`), hooksC: R.hooksC, pTitle: R.pTitle || (en ? 'The complete pack' : 'Le pack complet'), pDesc: R.pDesc, car: gamCarOf(G), cols: R.cols.length >= 2 ? R.cols : null, sess: (!G.sess || /^(s[ée]ance|session)$/i.test(G.sess)) && R.sessW ? R.sessW[0].toUpperCase() + R.sessW.slice(1) : G.sess, nCh: R.chapters.length, nCk: R.chapters.reduce((a, c) => a + ebBlocks(c.text).filter(q => q.t === 'ck').length, 0), nAct: R.chapters.reduce((a, c) => a + ebBlocks(c.text).filter(q => q.t === 'act').length, 0), made: Date.now() });
   gamPut(G); gam = G; gamShow(G); }
 // ---------- carnet assorti dans le Studio Livres (sauvegarde du projet en cours avant)
-function gamCarnetCfg(G) { return { ...cbNew(), type: 'planner', pln: 'prog', plc: G.pal, plWeeks: G.weeks, plPer: G.per, plSess: G.sess, title: G.cTitle, sub: G.lang === 'en' ? `${G.weeks} weeks · ${G.per} sessions a week · fill it in with a pen` : `${G.weeks} semaines · ${G.per} ${G.sess.toLowerCase()}s par semaine · à remplir au stylo`, author: G.brand, lang: G.lang }; }
+function gamCarnetCfg(G) { const pln = G.car || gamCarOf(G), base = { ...cbNew(), type: 'planner', pln, plc: G.pal, title: G.cTitle, author: G.brand, lang: G.lang };
+  if (pln !== 'prog') return { ...base, sub: PL_SUB[pln] || '', n: 60 }; return { ...base, plWeeks: G.weeks, plPer: G.per, plSess: G.sess, plCols: G.cols || null, sub: G.lang === 'en' ? `${G.weeks} weeks · ${G.per} ${G.sess.toLowerCase()}s a week · fill it in with a pen` : `${G.weeks} semaines · ${G.per} ${G.sess.toLowerCase()}s par semaine · à remplir au stylo` }; }
 async function gamCarnet(id) { const G = gamAll().find(g => g.id === id); if (!G) return; if (!confirm('Ouvrir le carnet dans le Studio Livres ?\n\nVotre projet actuel du Studio Livres est mis de côté (sauvegarde « sp_cb_avant_gamme ») : rien n’est perdu.')) return;
   try { const cur = localStorage.getItem('sp_cb'); if (cur) localStorage.setItem('sp_cb_avant_gamme', cur); localStorage.setItem('sp_cb', JSON.stringify(gamCarnetCfg(G))); } catch (e) {} closeM(); try { if ($('ebx-c')) await ebClose?.(); } catch (e) {} cbOpen(); toast('📅 Carnet prêt : vérifiez l’aperçu puis fabriquez le PDF.', 4000); }
 // ---------- fiche de la gamme : 3 produits, textes à copier
@@ -19979,7 +19985,7 @@ async function gamShow(G) { const en = G.lang === 'en', P = PL_PAL[G.pal] || PL_
   const dl = k => `<button type="button" class="soft" style="padding:4px 10px;font-size:12px" onclick="gamDl('${k}')">⬇️ Couverture</button>`;
   openM(`<h3>🧩 Gamme ${esc(G.brand)}</h3><p class="mt">Même marque sur les 3 produits : mêmes couleurs, mêmes polices, même bandeau « ${esc((G.brand || '').toUpperCase())} ».</p>
   ${card('guide', gc, `<div style="flex:1;min-width:0"><b>📖 ${esc(G.gTitle)}</b><br><small class="mt">${G.nCh} chapitres · ${G.nCk} cases à cocher · ${G.nAct} actions du jour</small><div class="afchips" style="margin-top:4px"><button type="button" class="soft" style="padding:4px 10px;font-size:12px" onclick="gamGuide('${G.id}')">✏️ Ouvrir le guide</button>${dl('guide')}</div>${hk(G.hooksG, en ? '(guide)' : 'du guide')}</div>`)}
-  ${card('carnet', cc, `<div style="flex:1;min-width:0"><b>📅 ${esc(G.cTitle)}</b><br><small class="mt">${1 + G.weeks * (G.per + 1) + 1} pages : point de départ, ${G.weeks * G.per} ${esc(G.sess.toLowerCase())}s, ${G.weeks} bilans, bilan final</small><div class="afchips" style="margin-top:4px"><button type="button" class="soft" style="padding:4px 10px;font-size:12px" onclick="gamCarnet('${G.id}')">📅 Ouvrir dans le Studio Livres</button>${dl('carnet')}</div>${hk(G.hooksC, en ? '(journal)' : 'du carnet')}</div>`)}
+  ${card('carnet', cc, `<div style="flex:1;min-width:0"><b>📅 ${esc(G.cTitle)}</b><br><small class="mt">${(G.car || 'prog') === 'prog' ? `${1 + G.weeks * (G.per + 1) + 1} pages : point de départ, ${G.weeks * G.per} ${esc(G.sess.toLowerCase())}s${G.cols ? ` (${esc(G.cols.join(' · '))})` : ''}, ${G.weeks} bilans, bilan final` : `Planner « ${esc((PL_NICHE[G.car] || '').replace(/^\S+\s/, ''))} » assorti`}</small><div class="afchips" style="margin-top:4px"><button type="button" class="soft" style="padding:4px 10px;font-size:12px" onclick="gamCarnet('${G.id}')">📅 Ouvrir dans le Studio Livres</button>${dl('carnet')}</div>${hk(G.hooksC, en ? '(journal)' : 'du carnet')}</div>`)}
   ${card('pack', pc, `<div style="flex:1;min-width:0"><b>📦 ${esc(G.pTitle)}</b><br><small class="mt">${esc(G.pDesc || '')}</small><div class="afchips" style="margin-top:4px">${dl('pack')}</div><small class="mt">💡 Prix : regardez ceux des produits qui se vendent déjà dans votre niche. Le pack vaut en général un peu moins que guide + carnet achetés séparément.</small></div>`)}
   <details style="margin-top:8px"><summary style="font-weight:700;cursor:pointer">🛍️ Textes de la page de vente et e-mail de livraison</summary><textarea id="gam-sale" rows="9" style="width:100%;box-sizing:border-box;font:inherit;font-size:13px;border-radius:10px;border:1.5px solid #D1D5DB;padding:8px;margin-top:6px">${esc([G.page, G.prom, G.gets?.length ? (en ? 'What you get:' : 'Ce que vous obtenez :') + '\n' + G.gets.map(s => '✓ ' + s).join('\n') : '', en ? 'One-time payment · instant access · no subscription' : 'Paiement unique · accès immédiat · aucun abonnement', '', (en ? '— Delivery email —\n' : '— E-mail de livraison —\n') + (G.mail || '')].filter(s => s !== undefined).join('\n\n'))}</textarea><button type="button" class="soft" style="padding:4px 10px;font-size:12px" onclick="gamCopy(document.getElementById('gam-sale').value)">📋 Copier</button></details>
   <button class="soft" style="width:100%;margin-top:8px" onclick="gamOpen()">← Mes gammes</button><button class="soft" style="width:100%;margin-top:6px" onclick="closeM()">Fermer</button>`); }
@@ -19995,7 +20001,8 @@ function gamOpen(id) { const L = gamAll(); gam = id ? { ...(L.find(g => g.id ===
   <p class="mt" style="font-weight:700;margin:8px 0 4px">Ton</p><div class="afchips">${ch('ton', GAM_TON, G.ton)}</div><p class="mt" style="font-weight:700;margin:8px 0 4px">Style des couvertures</p><div class="afchips">${ch('sty', GAM_STY, G.sty)}</div>
   <p class="mt" style="font-weight:700;margin:8px 0 4px">Couleurs de la marque</p><div class="afchips">${Object.entries(PL_PAL).map(([k, p]) => `<button type="button" class="${G.pal === k ? 'on' : ''}" onclick="gam.pal='${k}';gamOpen()"><span style="display:inline-block;width:14px;height:14px;border-radius:50%;background:${p[0]};vertical-align:-2px"></span> ${k}</button>`).join('')}</div>
   <p class="mt" style="font-weight:700;margin:8px 0 4px">Langue</p><div class="afchips">${ch('lang', { fr: '🇫🇷 Français', en: '🇬🇧 English' }, G.lang)}</div>
-  <div class="grid2">${inp('weeks', 'Semaines du carnet', '8', 'number')}${inp('per', 'Séances par semaine', '3', 'number')}</div>${inp('sess', 'Mot pour une séance', 'Séance (ou Journée, Leçon…)')}
+  <p class="mt" style="font-weight:700;margin:8px 0 4px">Carnet assorti <small>(auto : ${esc((GAM_CAR()[gamCarOf({ ...G, carnet: 'auto' })] || '').replace(/^\S+\s/, ''))})</small></p><div class="afchips">${ch('carnet', GAM_CAR(), G.carnet || 'auto')}</div>
+  ${gamCarOf(G) === 'prog' ? `<div class="grid2">${inp('weeks', 'Semaines du carnet', '8', 'number')}${inp('per', 'Séances par semaine', '3', 'number')}</div>${inp('sess', 'Mot pour une séance', 'Séance (ou Journée, Leçon…)')}<small class="mt">Les colonnes de chaque page (ex. Exercice · Séries · Répétitions) sont proposées par ChatGPT selon le sujet.</small>` : ''}
   <p class="mt" style="font-weight:700;margin:12px 0 4px">3. Le texte, avec votre ChatGPT ou Claude (gratuit)</p><button class="soft" style="width:100%" onclick="gamGo('ideas')">💡 (facultatif) Copier le prompt « 10 idées notées sur 25 »</button>
   <button class="pill" style="width:100%;margin-top:6px" onclick="gamGo('prompt')">📋 Copier le prompt du guide + textes de vente</button><small class="mt">Collez-le dans ChatGPT ou Claude, puis copiez TOUTE la réponse et collez-la ici :</small>
   <textarea id="gam-txt" rows="7" style="width:100%;box-sizing:border-box;font:inherit;font-size:13px;border-radius:10px;border:1.5px solid #D1D5DB;padding:8px;margin-top:6px" placeholder="TITRE : …&#10;# Chapitre 1 : …"></textarea>
@@ -20004,7 +20011,221 @@ function gamGo(k) { const G = gam; if (!G.brand?.trim() || !G.pub?.trim() || !G.
   if (k === 'prompt') return gamCopy(gamPrompt(G)); if (k === 'ideas') return gamCopy(gamIdeas(G)); const t = $('gam-txt')?.value; if (!t?.trim()) return toast('Collez d’abord la réponse de ChatGPT.'); closeM(); toast('✨ Création de la gamme…', 2500); gamBuild(G, t); }
 // ---------- boutons d'accès : Studio Ebooks (outils d'écriture) et Studio Livres (planners)
 (() => { const w0 = ebWrite; ebWrite = function (el) { const r = w0.apply(this, arguments); try { const t = el.querySelector('.ebtools'); if (t && !t.querySelector('.gam-b')) t.insertAdjacentHTML('afterbegin', `<button class="soft gam-b" style="background:#EDE9FE" onclick="gamOpen()">🧩 Gamme : guide + carnet + pack</button>`); if (t && !t.querySelector('.gam-ck')) t.insertAdjacentHTML('beforeend', `<button class="soft gam-ck" onclick="toast('☐ Case à cocher : commencez la ligne par ☐ (ou [ ]).  ✅ Encadré : commencez par « Action du jour : ». Ils apparaissent dans le livre papier et l’ebook.',7000)">☐ Checklist & action du jour</button>`); } catch (e) {} return r; }; })();
-(() => { const f0 = cbForm; cbForm = function () { const r = f0.apply(this, arguments); try { if (cbk?.type === 'planner' && cbk.pln === 'prog') { const b = document.querySelector(`button[onclick*="cbk.pln='prog'"]`)?.parentElement; if (b && !document.getElementById('gam-pl')) b.insertAdjacentHTML('afterend', `<div id="gam-pl" class="grid2" style="margin-top:6px"><div class="fg"><label>Semaines</label><input type="number" min="1" max="16" value="${+cbk.plWeeks || 8}" onchange="cbk.plWeeks=Math.max(1,Math.min(16,+this.value||8));cbSave();cbForm()"></div><div class="fg"><label>Séances / semaine</label><input type="number" min="1" max="7" value="${+cbk.plPer || 3}" onchange="cbk.plPer=Math.max(1,Math.min(7,+this.value||3));cbSave();cbForm()"></div></div><div class="fg"><label>Mot pour une séance</label><input value="${esc(cbk.plSess || '')}" placeholder="Séance" onchange="cbk.plSess=this.value.trim();cbSave();cbForm()"></div>`); } } catch (e) {} return r; }; })();
+(() => { const f0 = cbForm; cbForm = function () { const r = f0.apply(this, arguments); try { if (cbk?.type === 'planner' && cbk.pln === 'prog') { const b = document.querySelector(`button[onclick*="cbk.pln='prog'"]`)?.parentElement; if (b && !document.getElementById('gam-pl')) b.insertAdjacentHTML('afterend', `<div id="gam-pl" class="grid2" style="margin-top:6px"><div class="fg"><label>Semaines</label><input type="number" min="1" max="16" value="${+cbk.plWeeks || 8}" onchange="cbk.plWeeks=Math.max(1,Math.min(16,+this.value||8));cbSave();cbForm()"></div><div class="fg"><label>Séances / semaine</label><input type="number" min="1" max="7" value="${+cbk.plPer || 3}" onchange="cbk.plPer=Math.max(1,Math.min(7,+this.value||3));cbSave();cbForm()"></div></div><div class="fg"><label>Mot pour une séance</label><input value="${esc(cbk.plSess || '')}" placeholder="Séance" onchange="cbk.plSess=this.value.trim();cbSave();cbForm()"></div><div class="fg"><label>Colonnes (séparées par |)</label><input value="${esc((cbk.plCols || []).join(' | '))}" placeholder="Exercice | Séries | Répétitions" onchange="cbk.plCols=this.value.split('|').map(s=>s.trim()).filter(Boolean).slice(0,4);cbSave();cbForm()"></div>`); } } catch (e) {} return r; }; })();
+
+// ===================== 🔍 TROUVER MA NICHE (c165) : sous-niches, vérification par les avis, note, puis « Créer ma gamme » =====================
+// L'appli ne lit pas les ventes d'Etsy / Amazon / Gumroad (ces sites ne le permettent pas). Méthode de la vidéo : on ouvre la recherche,
+// on regarde les 3 ou 4 premiers produits PAYANTS et on note leur nombre d'avis (la plupart des acheteurs qui laissent un avis ont acheté).
+// Les produits gratuits ne comptent pas. Si les premiers sont des programmes de coachs connus (nom + photos), on prend un public plus précis.
+const NI_TH = {
+  sante: ['💪 Santé & forme', [['débutants qui reprennent le sport chez eux sans matériel', 'bien manger pour se remettre en forme'], ['femmes après 40 ans', 'garder la forme en 20 minutes par jour'], ['personnes qui marchent pour maigrir', 'un programme de marche sur 8 semaines'], ['débutants en yoga', 'yoga doux du matin'], ['jeunes mamans', 'retrouver la forme après la grossesse (avec l’accord du médecin)'], ['personnes sédentaires au bureau', 'bouger plus au travail']]],
+  argent: ['💰 Argent & budget', [['familles avec revenus irréguliers', 'gérer son budget mois après mois'], ['jeunes qui commencent à travailler', 'épargner ses premiers 1 000'], ['couples', 'faire un budget à deux'], ['petits commerçants', 'séparer l’argent de la boutique et l’argent de la maison'], ['personnes endettées', 'rembourser ses dettes pas à pas']]],
+  famille: ['👨‍👩‍👧 Enfants & parents', [['parents d’enfants de 3 à 6 ans', 'des routines du soir sans cris'], ['parents qui font l’école à la maison', 'organiser la semaine d’apprentissage'], ['parents d’ados', 'mieux communiquer avec son ado'], ['futurs parents', 'préparer l’arrivée de bébé'], ['grands-parents', 'activités à faire avec ses petits-enfants']]],
+  orga: ['🗂️ Organisation & productivité', [['adultes TDAH', 'organiser sa journée sans s’épuiser'], ['étudiants', 'réussir ses révisions'], ['mamans entrepreneures', 'organiser sa semaine entre travail et famille'], ['personnes qui procrastinent', 'passer à l’action 15 minutes par jour'], ['ménage', 'une maison rangée en 30 jours']]],
+  cuisine: ['🥗 Cuisine & repas', [['parents pressés', 'préparer ses repas de la semaine en 2 heures'], ['petits budgets', 'bien manger avec peu d’argent'], ['étudiants', 'cuisiner simple dans une petite cuisine'], ['familles africaines en ville', 'menus de la semaine avec des produits locaux'], ['débutants en cuisine', '30 recettes de base']]],
+  etudes: ['🎓 Études & langues', [['lycéens', 'réussir ses révisions du bac'], ['adultes qui apprennent l’anglais', 'parler anglais en 90 jours'], ['étudiants', 'rédiger son mémoire'], ['enfants de primaire', 'apprendre ses tables de multiplication'], ['candidats aux concours', 'un plan de révision sur 12 semaines']]],
+  business: ['🚀 Business & réseaux', [['débutants sur Instagram', 'trouver ses 1 000 premiers abonnés'], ['vendeurs en ligne', 'écrire des descriptions qui vendent'], ['freelances', 'trouver ses premiers clients'], ['petits commerces', 'vendre sur WhatsApp'], ['créateurs', 'publier une vidéo par jour pendant 30 jours']]],
+  bien: ['🌿 Bien-être & confiance', [['femmes qui manquent de confiance', 'oser prendre sa place en 30 jours'], ['personnes stressées', 'des rituels du soir pour mieux dormir'], ['jeunes adultes', 'écrire son journal de gratitude'], ['personnes qui veulent changer d’habitudes', 'tenir une nouvelle habitude 66 jours'], ['couples', '30 jours pour se reconnecter']]],
+  foi: ['🙏 Foi & spiritualité', [['jeunes chrétiens', 'un plan de lecture de la Bible sur 90 jours'], ['femmes de foi', 'journal de prière et de gratitude'], ['familles', 'le culte en famille en 10 minutes'], ['musulmans', 'préparer et vivre le Ramadan'], ['croyants', 'mémoriser un verset par semaine']]],
+  maison: ['🏡 Maison, jardin & animaux', [['débutants au potager', 'un potager sur un balcon'], ['nouveaux propriétaires de chien', 'éduquer son chiot en 8 semaines'], ['locataires', 'décorer petit budget'], ['éleveurs débutants', 'démarrer un petit élevage de poules'], ['personnes qui déménagent', 'déménager sans stress en 30 jours']]] };
+const niAll = () => { try { return JSON.parse(localStorage.getItem('sp_niches') || '[]'); } catch (e) { return []; } };
+const niPut = N => { const A = niAll().filter(n => n.id !== N.id); A.unshift(N); try { localStorage.setItem('sp_niches', JSON.stringify(A.slice(0, 30))); } catch (e) {} };
+let ni = null;
+const NI_STOP = new Set('de du des la le les l d un une son sa ses mon ma mes ton ta tes pour en au aux à a avec sans et ou par sur dans qui que après avant chez ses leur leurs pas the a an of for to with and in on by my your'.split(' '));
+function niKw(N) { if (N.kw) return N.kw; const s = String(N.subj || '').toLowerCase().replace(/[’'()]/g, ' ').replace(/\s+/g, ' ').trim(), W = s.split(' ').filter(w => w.length > 2 && !NI_STOP.has(w) && !/^\d/.test(w)), core = W.filter((w, i) => !(i === 0 && /(er|ir|re)$/.test(w))).slice(0, 2).join(' ') || W.slice(0, 2).join(' ');
+  return [...new Set([s, `${core} pdf`, `${core} planner`])].join('\n'); }
+const NI_SITES = [['Etsy', q => `https://www.etsy.com/fr/search?q=${encodeURIComponent(q)}`], ['Amazon', q => `https://www.amazon.fr/s?k=${encodeURIComponent(q)}`], ['Gumroad', q => `https://gumroad.com/discover?query=${encodeURIComponent(q)}`], ['TikTok', q => `https://www.tiktok.com/search?q=${encodeURIComponent(q)}`], ['Instagram', q => `https://www.instagram.com/explore/tags/${encodeURIComponent(q.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase())}/`]];
+// note : preuves d'achat (avis des produits payants), moins si un coach connu domine
+function niScore(N) { const R = (N.rev || []).map(v => Math.max(0, +v || 0)).filter((v, i) => N.rev[i] !== '' && N.rev[i] != null); if (!R.length) return null; const S = [...R].sort((a, b) => a - b), med = S.length % 2 ? S[(S.length - 1) / 2] : (S[S.length / 2 - 1] + S[S.length / 2]) / 2, n20 = R.filter(v => v >= 20).length;
+  let lv = n20 >= 3 && med >= 30 ? 'ok' : n20 >= 1 || med >= 10 ? 'moy' : 'bas'; const pts = Math.min(100, Math.round(Math.min(60, med * 0.6) + n20 * 10 - (N.coach ? 15 : 0))); return { lv, med, n20, pts: Math.max(0, pts) }; }
+const NI_LV = { ok: ['🟢', 'Ça se vend : plusieurs produits payants ont des dizaines d’avis. Des gens achètent vraiment.'], moy: ['🟠', 'Demande moyenne : resserrez le public, ou testez avec une seule vidéo par jour avant de tout créer.'], bas: ['🔴', 'Peu de preuves d’achat ici. Essayez un autre mot-clé ou une autre sous-niche.'] };
+function niOpen(id) { const L = niAll(); ni = id ? { ...(L.find(n => n.id === id) || {}) } : ni || { id: 'n' + skId(), th: 'sante', pub: '', subj: '', rev: ['', '', '', ''], coach: false }; const N = ni, T = NI_TH[N.th] || NI_TH.sante, sc = niScore(N), kw = niKw(N).split('\n').map(s => s.trim()).filter(Boolean);
+  openM(`<h3>🔍 Trouver ma niche</h3><p class="mt">La méthode des comptes qui vendent : partir d’un grand thème, choisir un public PRÉCIS, puis vérifier que des produits payants s’y vendent déjà.</p>
+  ${L.length ? `<details><summary style="font-weight:700;cursor:pointer">📊 Mes niches notées (${L.length})</summary>${[...L].sort((a, b) => (niScore(b)?.pts ?? -1) - (niScore(a)?.pts ?? -1)).map(n => { const s = niScore(n); return `<div style="display:flex;gap:6px;align-items:center;margin:4px 0"><button type="button" class="soft" style="flex:1;text-align:left;font-size:13px" onclick="niOpen('${n.id}')">${s ? NI_LV[s.lv][0] + ' ' + s.pts + '/100' : '⚪'} · ${esc(n.pub)} — ${esc(n.subj)}</button><button type="button" class="soft" style="padding:4px 10px" onclick="localStorage.setItem('sp_niches',JSON.stringify(niAll().filter(x=>x.id!=='${n.id}')));ni=null;niOpen()">✕</button></div>`; }).join('')}</details>` : ''}
+  <p class="mt" style="font-weight:700;margin:10px 0 4px">1. Grand thème</p><div class="afchips">${Object.entries(NI_TH).map(([k, [n]]) => `<button type="button" class="${N.th === k ? 'on' : ''}" onclick="ni.th='${k}';niOpen()">${n}</button>`).join('')}</div>
+  <p class="mt" style="font-weight:700;margin:10px 0 4px">2. Un public précis (touchez une idée, ou écrivez la vôtre)</p><div style="display:flex;flex-direction:column;gap:4px">${T[1].map(([p, s], i) => `<button type="button" class="soft" style="text-align:left;font-size:13px${N.pub === p && N.subj === s ? ';background:#EDE9FE' : ''}" onclick="Object.assign(ni,{pub:${JSON.stringify(p).replace(/"/g, '&quot;')},subj:${JSON.stringify(s).replace(/"/g, '&quot;')},kw:''});niOpen()">👥 ${esc(p)} — <b>${esc(s)}</b></button>`).join('')}</div>
+  <div class="fg" style="margin-top:6px"><label>Public</label><input value="${esc(N.pub)}" oninput="ni.pub=this.value" onchange="ni.kw='';niOpen()"></div><div class="fg"><label>Sujet</label><input value="${esc(N.subj)}" oninput="ni.subj=this.value" onchange="ni.kw='';niOpen()"></div>
+  <button type="button" class="soft" style="width:100%" onclick="gamCopy(niPromptIdeas())">📋 Prompt ChatGPT : 15 autres sous-niches pour ce thème</button>
+  ${N.subj ? `<p class="mt" style="font-weight:700;margin:12px 0 4px">3. Vérifier que ça se vend</p><small class="mt">Ouvrez chaque recherche, ignorez les produits GRATUITS, et regardez le nombre d’avis des 3 ou 4 premiers produits payants.</small>
+  <div class="fg"><label>Mots-clés (un par ligne)</label><textarea rows="3" style="width:100%;box-sizing:border-box;font:inherit;font-size:13px;border-radius:10px;border:1.5px solid #D1D5DB;padding:6px" onchange="ni.kw=this.value;niOpen()">${esc(kw.join('\n'))}</textarea></div>
+  ${kw.map(q => `<div style="margin:4px 0"><small><b>« ${esc(q)} »</b></small><div class="afchips">${NI_SITES.map(([n, u]) => `<a class="soft" style="padding:4px 10px;font-size:12px;text-decoration:none" href="${esc(u(q))}" target="_blank" rel="noopener">🔎 ${n}</a>`).join('')}</div></div>`).join('')}
+  <p class="mt" style="font-weight:700;margin:10px 0 4px">Avis des 4 premiers produits PAYANTS</p><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">${[0, 1, 2, 3].map(i => `<input type="number" min="0" inputmode="numeric" placeholder="${i + 1}er" value="${esc(N.rev?.[i] ?? '')}" style="padding:8px;border-radius:10px;border:1.5px solid #D1D5DB;font:inherit;width:100%;box-sizing:border-box" onchange="ni.rev[${i}]=this.value;niOpen()">`).join('')}</div>
+  <label class="afchk" style="display:flex;align-items:center;gap:8px;text-align:left;margin-top:6px"><input type="checkbox" style="width:auto;flex:none;margin:0" ${N.coach ? 'checked' : ''} onchange="ni.coach=this.checked;niOpen()"> Les premiers sont des programmes de coachs connus (nom + photos)</label>
+  ${sc ? `<div style="background:${{ ok: '#DCFCE7', moy: '#FEF3C7', bas: '#FEE2E2' }[sc.lv]};border-radius:12px;padding:10px;margin-top:8px"><b>${NI_LV[sc.lv][0]} ${sc.pts}/100</b> · avis médian ${sc.med} · ${sc.n20} produit${sc.n20 > 1 ? 's' : ''} avec 20 avis ou plus<br><small>${NI_LV[sc.lv][1]}${N.coach ? ' Les premiers sont des coachs connus : ne cherchez pas à les battre, prenez un public plus précis et créez VOTRE produit (sans copier leur nom ni leurs photos).' : ''}</small></div>` : ''}
+  <div class="grid2" style="margin-top:8px"><button class="soft" onclick="niSave()">💾 Garder cette niche</button><button class="pill" style="background:#7C3AED" onclick="niGamme()">🧩 Créer ma gamme</button></div>` : ''}
+  <button class="soft" style="width:100%;margin-top:8px" onclick="closeM()">Fermer</button>`); }
+function niPromptIdeas() { const N = ni, T = NI_TH[N.th] || NI_TH.sante; return `Je veux vendre des produits numériques (guide PDF + carnet à remplir) dans le thème « ${T[0].replace(/^\S+\s/, '')} ». Donne-moi 15 sous-niches PRÉCISES : pour chacune un public précis (qui), un sujet (quel problème), et 3 mots-clés de recherche pour Etsy. Évite les sujets médicaux et les promesses de résultats. Réponse courte, en tableau.`; }
+function niSave() { if (!ni?.subj) return; ni.kw = niKw(ni); niPut({ ...ni, at: Date.now() }); toast('💾 Niche gardée dans « Mes niches notées ».'); niOpen(); }
+function niGamme() { if (!ni?.subj) return; niSave(); gam = { ...gamNew(), pub: ni.pub, subj: ni.subj }; gamOpen(); toast('🧩 Public et sujet remplis : ajoutez votre marque.', 3500); }
+(() => { const o0 = gamOpen; gamOpen = function () { const r = o0.apply(this, arguments); try { const h = document.querySelector('#modal-box h3'); if (h && /Ma gamme/.test(h.textContent) && !document.getElementById('ni-b')) h.nextElementSibling?.insertAdjacentHTML('afterend', `<button id="ni-b" type="button" class="soft" style="width:100%;margin:6px 0;background:#FEF3C7" onclick="niOpen()">🔍 Trouver ma niche d’abord (vérifier que ça se vend)</button>`); } catch (e) {} return r; }; })();
+
+// ===================== 🛒 BOUTIQUE : paiement SasPay + livraison automatique du fichier (c166) =====================
+// Pour l'instant seulement les produits de l'administrateur. Le fichier est dans un stockage PRIVÉ (bucket « boutique ») ;
+// l'acheteur reçoit un lien temporaire (10 min) après paiement confirmé par SasPay (vérifié côté serveur, jamais par le navigateur).
+const BTQ_NODEC = ['XOF', 'XAF', 'GNF', 'CDF', 'RWF', 'BIF', 'UGX', 'KMF', 'MGA', 'DJF', 'JPY', 'KRW', 'VND'];
+const BTQ_ST = { PENDING: ['⏳', 'En attente du paiement'], PAID: ['✅', 'Payé'], FAILED: ['❌', 'Échoué'], CANCELLED: ['🚫', 'Annulé / expiré'] };
+let btqCfgC = null;
+async function btqCfg(force) { if (btqCfgC && !force) return btqCfgC; try { const { data } = await sb.from('sp_shop_cfg').select('data').eq('id', 1).maybeSingle(); btqCfgC = data?.data || null; } catch (e) {} return btqCfgC ||= { rates: { USD: 1 }, maxdl: 10, days: 365 }; }
+const btqAmt = (usd, cur, rate) => { const a = usd * rate; return BTQ_NODEC.includes(cur) ? Math.ceil(a) : Math.ceil(a * 100) / 100; };
+const btqFmt = (a, cur) => `${(+a).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} ${cur}`;
+async function btqApi(body) {
+  const tok = (await sb.auth.getSession()).data?.session?.access_token || '';
+  const r = await fetch('/api/achat', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tok }, body: JSON.stringify(body) });
+  let j = {}; try { j = await r.json(); } catch (e) {} if (!r.ok && !j.error) j.error = 'Service indisponible (' + r.status + ').'; return j;
+}
+const btqOn = p => !!getMeta(p?.description).ab && p?.status !== 'Gratuit' && +p?.price > 0;
+
+// ---------- Acheteur : choisir la monnaie puis aller payer chez SasPay ----------
+async function btqBuy(id, cur) {
+  if (!me) return needAuth();
+  const p = prods.find(x => x.id === id) || await getProd(id); if (!p) return toast('Produit introuvable');
+  const C = await btqCfg(), R = Object.entries(C.rates || { USD: 1 }); cur = cur && C.rates[cur] ? cur : (R.find(([k]) => k === localStorage.getItem('sp_btq_cur')) || R[0])[0];
+  openM(`<h3>💳 Acheter</h3><p style="margin:-6px 0 2px"><b>${esc(p.name)}</b></p><p class="mt" style="margin:0 0 10px">📥 Fichier livré automatiquement après le paiement</p>
+    ${R.length > 1 ? `<p class="mt" style="font-weight:700;margin:6px 0 4px">Payer en</p><div class="afchips">${R.map(([k, r]) => `<button type="button" class="${k === cur ? 'on' : ''}" onclick="btqBuy('${id}','${k}')">${k} · ${btqFmt(btqAmt(+p.price, k, +r), '')}</button>`).join('')}</div>` : ''}
+    <p class="price" style="margin:12px 0">${btqFmt(btqAmt(+p.price, cur, +C.rates[cur]), cur)}</p>
+    <button id="btq-go" class="pbtn b" onclick="btqPay('${id}','${cur}')">🔒 Payer avec SasPay</button>
+    <p class="mt" style="font-size:12px;margin:10px 0">Vous allez sur la page de paiement sécurisée SasPay (Mobile Money ou carte). Après le paiement, vous revenez ici et le téléchargement s’ouvre. Votre fichier reste dans <b>🧾 Mes achats</b>.</p>
+    <button class="pbtn gray" onclick="closeM()">Annuler</button>`);
+}
+async function btqPay(id, cur) {
+  const b = $('btq-go'); if (b) { b.disabled = true; b.textContent = '⏳ Préparation du paiement…'; }
+  localStorage.setItem('sp_btq_cur', cur); track(id, 'buy');
+  const j = await btqApi({ action: 'payer', product_id: id, currency: cur, name: me?.name });
+  if (j.already) { toast('✅ Vous avez déjà acheté ce produit.'); return btqThanks(j.already); }
+  if (!j.checkout_url) { if (b) { b.disabled = false; b.textContent = '🔒 Payer avec SasPay'; } return toast('⚠️ ' + (j.error || 'Paiement impossible pour le moment.'), 5000); }
+  try { localStorage.setItem('sp_btq_last', j.order); } catch (e) {}
+  location.href = j.checkout_url;
+}
+// ---------- Retour de SasPay : « Merci » + vérification + téléchargement ----------
+let btqPoll = 0;
+async function btqThanks(oid, n = 0) {
+  clearTimeout(btqPoll);
+  if (!n) openM(`<h3>🙏 Merci !</h3><div id="btq-th"><div class="spin"></div><p class="mt" style="text-align:center">Vérification du paiement chez SasPay…</p></div><button class="pbtn gray" onclick="clearTimeout(btqPoll);closeM()">Fermer</button>`);
+  const j = await btqApi({ action: 'statut', order: oid }), o = j.order, el = $('btq-th'); if (!el) return;
+  if (!o) { el.innerHTML = `<p class="mt">⚠️ ${esc(j.error || 'Commande introuvable.')}</p>`; return; }
+  if (o.status === 'PAID') { el.innerHTML = `<p style="font-size:40px;text-align:center;margin:6px 0">✅</p><p style="text-align:center"><b>Paiement confirmé</b><br>${esc(o.product_name)}</p>
+      <button class="pbtn b" style="background:#10B981" onclick="btqDl('${o.id}')">📥 Télécharger maintenant</button><p class="mt" style="font-size:12px;text-align:center">Vous le retrouverez toujours dans 🧾 Mes achats (Ma page).</p>`; return; }
+  if (o.status !== 'PENDING') { el.innerHTML = `<p style="text-align:center;font-size:36px;margin:6px 0">${BTQ_ST[o.status][0]}</p><p style="text-align:center"><b>${BTQ_ST[o.status][1]}</b><br>Aucun argent n’a été pris pour cette commande.</p>${o.product_id ? `<button class="pbtn b" onclick="btqBuy('${o.product_id}')">🔁 Réessayer</button>` : ''}`; return; }
+  if (n >= 40) { el.innerHTML = `<p class="mt">⏳ Le paiement n’est pas encore confirmé. Si vous avez payé, il arrivera dans <b>🧾 Mes achats</b> dans quelques minutes (Mobile Money peut prendre du temps).</p><button class="pbtn" onclick="btqThanks('${oid}')">🔄 Vérifier encore</button>`; return; }
+  el.innerHTML = `<div class="spin"></div><p class="mt" style="text-align:center">En attente de la confirmation… (validez sur votre téléphone si on vous le demande)</p>`;
+  btqPoll = setTimeout(() => btqThanks(oid, n + 1), 4000);
+}
+async function btqDl(oid) {
+  const w = window.open('', '_blank'); const j = await btqApi({ action: 'telecharger', order: oid });
+  if (!j.url) { w?.close(); return toast('⚠️ ' + (j.error || 'Téléchargement impossible.'), 5000); }
+  if (w) w.location.href = j.url; else location.href = j.url;
+  toast(`📥 Le téléchargement s’ouvre.${j.left != null ? ` Encore ${j.left} téléchargement${j.left > 1 ? 's' : ''} possible${j.left > 1 ? 's' : ''}.` : ''}`, 4500);
+}
+// ---------- 🧾 Mes achats ----------
+async function btqMine() {
+  if (!me) return needAuth();
+  openM('<h3>🧾 Mes achats</h3><div class="spin"></div>');
+  const { data } = await sb.from('sp_orders').select('id,product_id,product_name,currency,amount,status,downloads,created_at,paid_at,checkout_url').eq('user_id', me.id).order('created_at', { ascending: false }).limit(50);
+  const L = (data || []).filter(o => o.status === 'PAID' || (o.status === 'PENDING' && Date.now() - Date.parse(o.created_at) < 3 * 864e5));
+  openM(`<h3>🧾 Mes achats</h3>${L.length ? L.map(o => `<div class="box" style="padding:10px;margin:6px 0"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(o.product_name)}</b><span>${BTQ_ST[o.status][0]}</span></div>
+      <small class="mt">${btqFmt(o.amount, o.currency)} · ${new Date(o.paid_at || o.created_at).toLocaleDateString('fr-FR')} · ${BTQ_ST[o.status][1]}</small>
+      <div class="grid2" style="margin-top:6px">${o.status === 'PAID' ? `<button class="soft" style="grid-column:1/-1;background:#DCFCE7;color:#166534;font-weight:800" onclick="btqDl('${o.id}')">📥 Télécharger</button>` : `<button class="soft" onclick="btqThanks('${o.id}')">🔄 Vérifier</button>${okUrl(o.checkout_url) ? `<button class="soft" data-u="${esc(o.checkout_url)}" onclick="location.href=this.dataset.u">💳 Finir de payer</button>` : ''}`}</div></div>`).join('')
+    : '<p class="mt">Aucun achat pour le moment. Les produits avec « 📥 téléchargement immédiat » arrivent ici après paiement.</p>'}
+    <button class="pbtn gray" style="margin-top:8px" onclick="closeM()">Fermer</button>`);
+}
+// ---------- Vendeur (admin) : mettre le fichier privé du produit ----------
+async function btqFile(id) {
+  const p = prods.find(x => x.id === id) || await getProd(id); if (!p || !me?.is_admin) return;
+  const [{ data: f }, rd] = await Promise.all([sb.from('sp_shop_files').select('*').eq('product_id', id).maybeSingle(), fetch('/api/achat', { cache: 'no-store' }).then(r => r.ok ? r.json() : {}).catch(() => ({}))]);
+  const warn = p.status === 'Gratuit' || !(+p.price > 0) ? '<p style="background:#FEF3C7;border-radius:10px;padding:8px;font-size:13px">⚠️ Ce produit est gratuit ou sans prix : mettez un prix pour le vendre en ligne.</p>' : '';
+  openM(`<h3>📦 Livraison automatique</h3><p class="mt">Le client paie avec SasPay, puis télécharge ce fichier tout seul (lien privé de 10 min, ${btqCfgC?.maxdl || 10} téléchargements max). Le fichier n’est jamais public.</p>${warn}
+    ${rd.ready ? `<p style="font-size:13px;color:#166534">🟢 Paiement installé${rd.test ? ' (mode TEST : sk_test)' : ''}${rd.webhook ? ' · 🔔 webhook prêt' : ' · ⚠️ webhook pas encore installé'}</p>` : `<p style="font-size:13px;color:#B91C1C">🔴 Paiement pas encore installé dans Cloudflare (voir Administration › 💰 Paiements › 🛒 Boutique).</p>`}
+    <div class="box" style="padding:10px">${f ? `📄 <b>${esc(f.name)}</b><br><small class="mt">${f.size ? (f.size / 1048576).toFixed(1) + ' Mo · ' : ''}mis le ${new Date(f.updated_at).toLocaleDateString('fr-FR')}</small>` : '<span class="mt">Aucun fichier pour le moment.</span>'}</div>
+    <input id="btq-f" type="file" accept=".pdf,.zip,.epub,.mp3,.mp4,.png,.jpg,.docx,.xlsx" style="margin:10px 0">
+    <button id="btq-up" class="pbtn b" onclick="btqUp('${id}')">${f ? '🔁 Remplacer le fichier' : '⬆️ Envoyer le fichier et activer'}</button>
+    ${f ? `<button class="pbtn gray" onclick="btqOff('${id}')">⏸ Arrêter la vente automatique</button>` : ''}<button class="pbtn gray" onclick="closeM()">Fermer</button>`);
+}
+const btqSafe = n => String(n || 'fichier').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w.\- ]+/g, '').replace(/\s+/g, '-').slice(-80) || 'fichier';
+async function btqMeta(id, on) { const { data: p } = await sb.from('products').select('description').eq('id', id).maybeSingle(); const m = getMeta(p?.description); if (on) m.ab = 1; else delete m.ab;
+  const d = cleanDesc(p?.description).trim(); const desc = Object.keys(m).length ? (d + '\n[[m:' + encodeURIComponent(JSON.stringify(m)) + ']]').trim() : d;
+  const { error } = await sb.from('products').update({ description: desc }).eq('id', id); if (error) throw error; }
+async function btqUp(id) {
+  const file = $('btq-f')?.files?.[0]; if (!file) return toast('Choisissez d’abord le fichier.');
+  if (file.size > 50 * 1048576) return toast('⚠️ Fichier trop lourd : 50 Mo maximum (limite Supabase gratuite). Compressez le PDF.', 5000);
+  const b = $('btq-up'); b.disabled = true; b.textContent = '⏳ Envoi…';
+  try {
+    const { data: old } = await sb.from('sp_shop_files').select('path').eq('product_id', id).maybeSingle();
+    const path = `${id}/${Date.now()}-${btqSafe(file.name)}`;
+    const up = await sb.storage.from('boutique').upload(path, file, { contentType: file.type || 'application/octet-stream', upsert: false }); if (up.error) throw up.error;
+    const { error } = await sb.from('sp_shop_files').upsert({ product_id: id, path, name: btqSafe(file.name), size: file.size, updated_at: new Date().toISOString() }); if (error) throw error;
+    if (old?.path && old.path !== path) sb.storage.from('boutique').remove([old.path]).catch(() => {});
+    await btqMeta(id, true); toast('✅ Vente automatique activée.'); closeM(); renderRoute();
+  } catch (e) { b.disabled = false; b.textContent = '⬆️ Envoyer le fichier et activer'; toast('⚠️ ' + (e.message || e) + (/bucket|not found|row-level/i.test(e.message || '') ? ' — avez-vous lancé boutique.sql dans Supabase ?' : ''), 6000); }
+}
+async function btqOff(id) {
+  try { const { data: f } = await sb.from('sp_shop_files').select('path').eq('product_id', id).maybeSingle(); await btqMeta(id, false); await sb.from('sp_shop_files').delete().eq('product_id', id); if (f?.path) await sb.storage.from('boutique').remove([f.path]);
+    toast('⏸ Vente automatique arrêtée. Les anciens acheteurs ne peuvent plus télécharger.'); closeM(); renderRoute(); } catch (e) { toast('⚠️ ' + (e.message || e)); }
+}
+// ---------- Page produit : bouton d'achat automatique / bouton admin ----------
+(() => { const f0 = productPage; productPage = async function (id, body) { const r = await f0.apply(this, arguments); try {
+  const p = prods[0]; if (!p || p.id !== id) return r; const mine = me && me.id === p.user_id;
+  if (!mine && btqOn(p) && !isSoldP(p)) { const bb = body.querySelector('.stickybuy .sbbtn'); if (bb) { bb.innerHTML = `<button class="sb1 wa" onclick="waOrder('${id}')">📱 WhatsApp</button><button class="sb1 main" onclick="btqBuy('${id}')">💳 Acheter · 📥 immédiat</button>`;
+    const nt = body.querySelector('.stickybuy .sbnote'); const t = 'Paiement sécurisé SasPay · fichier livré tout de suite'; if (nt) nt.textContent = t; else bb.insertAdjacentHTML('afterend', `<div class="sbnote">${t}</div>`); } }
+  if (mine && me.is_admin && !body.querySelector('#btq-adm')) { const st = [...body.querySelectorAll('button')].find(b => /Statistiques/.test(b.textContent)); st?.insertAdjacentHTML('beforebegin', `<button id="btq-adm" class="pbtn" style="background:#EDE9FE;color:#5B21B6;font-weight:800" onclick="btqFile('${id}')">📦 Livraison automatique${btqOn(p) ? ' : ✅ active' : ''}</button>`); }
+} catch (e) {} return r; }; })();
+// « Commander » depuis le fil d'actualité : même achat automatique
+(() => { const f0 = feedOrder; feedOrder = async function (id, o = {}) { try { const p = await getProd(id); if (p && btqOn(p) && !o.live && !isSoldP(p) && p.user_id !== me?.id) return btqBuy(id); } catch (e) {} return f0.apply(this, arguments); }; })();
+// Ma page : bouton « 🧾 Mes achats » sous « 💰 Mes crédits »
+(() => { const b = document.querySelector('#v-mapage button[onclick="crOpen()"]') || [...document.querySelectorAll('button[onclick="crOpen()"]')].pop(); b?.insertAdjacentHTML('afterend', `<button class="soft" style="grid-column:1/-1;background:#ECFEFF;color:#0E7490;font-weight:700" onclick="btqMine()">🧾 Mes achats (fichiers payés)</button>`); })();
+// Retour de la page de paiement : ?achat=<commande>
+(() => { let id = ''; try { id = new URLSearchParams(location.search).get('achat') || ''; } catch (e) {} if (!/^[0-9a-f-]{36}$/i.test(id)) return;
+  try { const u = new URL(location.href); u.searchParams.delete('achat'); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) {}
+  let k = 0; const t = setInterval(() => { if (me) { clearInterval(t); btqThanks(id); } else if (++k > 40) { clearInterval(t); toast('Connectez-vous pour voir votre achat dans 🧾 Mes achats.', 6000); } }, 500); })();
+
+// ---------- Administration › 💰 Paiements : section 🛒 Boutique ----------
+let btqAdmS = 'PENDING';
+(() => { const f0 = crAdm; crAdm = async function (el) { const r = await f0.apply(this, arguments); try { el.insertAdjacentHTML('beforeend', '<div id="btq-adm-box" style="margin-top:18px"><div class="spin"></div></div>'); await btqAdm(); } catch (e) { const b = $('btq-adm-box'); if (b) b.innerHTML = `<p class="mt">🛒 Boutique : ${esc(e.message || e)} — lancez boutique.sql dans Supabase.</p>`; } return r; }; })();
+async function btqAdm() {
+  const box = $('btq-adm-box'); if (!box) return;
+  const [rd, C, { data: L, error }] = await Promise.all([fetch('/api/achat', { cache: 'no-store' }).then(r => r.ok ? r.json() : {}).catch(() => ({})), btqCfg(true), sb.from('sp_orders').select('*').order('created_at', { ascending: false }).limit(200)]);
+  if (error) throw error;
+  const A = L || [], m0 = new Date(); m0.setDate(1); m0.setHours(0, 0, 0, 0);
+  const tot = {}; A.filter(o => o.status === 'PAID' && Date.parse(o.paid_at || o.created_at) >= +m0).forEach(o => tot[o.currency] = (tot[o.currency] || 0) + +o.amount);
+  const rows = A.filter(o => btqAdmS === 'ALL' ? true : o.status === btqAdmS).slice(0, 40), NM = {};
+  try { const ids = [...new Set(rows.map(o => o.user_id))]; if (ids.length) { const { data: U } = await sb.from('profiles').select('id,name,username').in('id', ids); (U || []).forEach(u => NM[u.id] = u.name + (u.username ? ' @' + u.username : '')); } } catch (e) {}
+  const chk = (ok, t) => `<span style="font-size:12px;padding:3px 8px;border-radius:999px;background:${ok ? '#DCFCE7' : '#FEE2E2'}">${ok ? '🟢' : '🔴'} ${t}</span>`;
+  box.innerHTML = `<h3 style="margin:0 0 6px">🛒 Boutique (livraison automatique)</h3>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">${chk(rd.ready, 'Clés SasPay + Supabase')}${chk(rd.webhook, 'Webhook')}${rd.test ? chk(false, 'Mode TEST (sk_test)') : ''}</div>
+    <div class="admgrid"><div class="admcard"><b>${A.filter(o => o.status === 'PENDING').length}</b><span>⏳ En attente</span></div><div class="admcard"><b>${Object.entries(tot).map(([k, v]) => btqFmt(v, k)).join('<br>') || '0'}</b><span>📅 Ventes ce mois</span></div></div>
+    <div class="grid2" style="margin-top:8px"><button class="soft" onclick="btqAdmCfg()">⚙️ Monnaies et téléchargements</button><button class="soft" onclick="btqAdmGive()">🎁 Donner l’accès</button><button class="soft" style="grid-column:1/-1" onclick="btqAdmHelp()">📘 Installer SasPay (une seule fois)</button></div>
+    <div class="filters" style="margin-top:10px">${[['PENDING', '⏳ En attente'], ['PAID', '✅ Payées'], ['ALL', 'Toutes']].map(([k, t]) => `<button class="${btqAdmS === k ? 'on' : ''}" onclick="btqAdmS='${k}';btqAdm()">${t}</button>`).join('')}</div>
+    ${rows.length ? rows.map(o => `<div class="box" style="padding:10px;margin:6px 0"><div style="display:flex;justify-content:space-between;gap:6px"><b>${esc(o.product_name)}</b><span>${BTQ_ST[o.status][0]} ${btqFmt(o.amount, o.currency)}</span></div>
+      <small class="mt">${new Date(o.created_at).toLocaleString('fr-FR')} · 👤 ${esc(NM[o.user_id] || String(o.user_id).slice(0, 8))} · ${o.source === 'manuel' ? 'validé à la main' : 'SasPay'}${o.status === 'PAID' ? ` · 📥 ${o.downloads}` : ''}</small>${o.note ? `<div style="font-size:12px;color:#B45309">⚠️ ${esc(o.note)}</div>` : ''}
+      ${o.status === 'PENDING' ? `<div class="grid2" style="margin-top:6px"><button class="soft" onclick="btqAdmCheck('${o.id}')">🔄 Revérifier chez SasPay</button><button class="soft" style="background:#DCFCE7" onclick="btqAdmPaid('${o.id}')">✅ Paiement reçu</button></div>` : ''}</div>`).join('') : '<p class="mt">Rien ici.</p>'}`;
+}
+async function btqAdmCheck(id) { const j = await btqApi({ action: 'statut', order: id }); toast(j.order ? `${BTQ_ST[j.order.status][0]} ${BTQ_ST[j.order.status][1]}` : '⚠️ ' + (j.error || 'Erreur'), 4000); btqAdm(); }
+async function btqAdmPaid(id) { if (!confirm('Vous avez VU l’argent arriver sur votre compte (SMS Mobile Money ou tableau SasPay) ? L’acheteur pourra télécharger.')) return;
+  const { error } = await sb.rpc('sp_shop_paid', { p_id: id, p_note: 'validé à la main' }); toast(error ? '⚠️ ' + error.message : '✅ Commande validée : l’acheteur peut télécharger.'); btqAdm(); }
+async function btqAdmCfg() { const C = await btqCfg(true), R = Object.entries(C.rates || { USD: 1 });
+  openM(`<h3>⚙️ Monnaies de la boutique</h3><p class="mt">Vos prix sont en $. Pour chaque monnaie acceptée par votre compte SasPay, écrivez combien vaut <b>1 $</b> (à mettre à jour quand le taux change). Une ligne par monnaie, par exemple <b>XOF = 600</b>.</p>
+    <textarea id="btq-rates" rows="6" style="width:100%;box-sizing:border-box;font:inherit;border-radius:10px;border:1.5px solid #D1D5DB;padding:8px">${esc(R.map(([k, v]) => `${k} = ${v}`).join('\n'))}</textarea>
+    <div class="grid2"><div class="fg"><label>Téléchargements par achat</label><input id="btq-max" type="number" min="1" max="100" value="${+C.maxdl || 10}"></div><div class="fg"><label>Lien valable (jours)</label><input id="btq-days" type="number" min="1" max="3650" value="${+C.days || 365}"></div></div>
+    <button class="pbtn b" onclick="btqAdmCfgSave()">💾 Enregistrer</button><button class="pbtn gray" onclick="closeM();go('admin')">Fermer</button>`); }
+function btqParseRates(t) { const r = {}; String(t || '').split(/\n|;/).forEach(l => { const m = l.trim().toUpperCase().match(/^([A-Z]{3})\s*[=:]\s*([\d\s.,]+)$/); if (m) { const v = parseFloat(m[2].replace(/\s/g, '').replace(',', '.')); if (v > 0) r[m[1]] = v; } }); return r; }
+async function btqAdmCfgSave() { const rates = btqParseRates($('btq-rates').value); if (!Object.keys(rates).length) return toast('Écrivez au moins une ligne, par exemple USD = 1');
+  const { error } = await sb.rpc('sp_shop_cfg_save', { p: { rates, maxdl: +$('btq-max').value || 10, days: +$('btq-days').value || 365 } }); if (error) return toast('⚠️ ' + error.message); btqCfgC = null; toast('💾 Monnaies enregistrées : ' + Object.keys(rates).join(', ')); closeM(); go('admin'); }
+async function btqAdmGive() { const { data } = await sb.from('sp_shop_files').select('product_id,name'); const ids = (data || []).map(f => f.product_id);
+  const { data: P } = ids.length ? await sb.from('products').select('id,name').in('id', ids) : { data: [] };
+  openM(`<h3>🎁 Donner l’accès à un fichier</h3><p class="mt">Pour un client qui a payé autrement (Mobile Money direct, cash). Il le trouvera dans 🧾 Mes achats.</p>
+    ${(P || []).length ? `<div class="fg"><label>Produit</label><select id="btq-gp">${P.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></div><div class="fg"><label>Nom d’utilisateur du client (sans @)</label><input id="btq-gu" placeholder="ex. awa"></div><div class="fg"><label>Note (référence du paiement)</label><input id="btq-gn" placeholder="ex. M-Pesa ABC123"></div>
+    <button class="pbtn b" onclick="btqAdmGiveGo()">🎁 Donner l’accès</button>` : '<p class="mt">Aucun produit avec fichier : ouvrez d’abord un de vos produits › 📦 Livraison automatique.</p>'}<button class="pbtn gray" onclick="closeM();go('admin')">Fermer</button>`); }
+async function btqAdmGiveGo() { const u = $('btq-gu').value.trim().replace(/^@/, '').toLowerCase(); if (!u) return toast('Écrivez le nom d’utilisateur du client.');
+  const { data: pr } = await sb.from('profiles').select('id,name').eq('username', u).maybeSingle(); if (!pr) return toast('⚠️ Utilisateur @' + u + ' introuvable.');
+  const { error } = await sb.rpc('sp_shop_give', { p_product: $('btq-gp').value, p_user: pr.id, p_note: $('btq-gn').value.trim() || null }); toast(error ? '⚠️ ' + error.message : `🎁 Accès donné à ${pr.name}.`, 4000); if (!error) { closeM(); go('admin'); } }
+function btqAdmHelp() { const hook = location.origin + '/api/saspay';
+  openM(`<h3>📘 Installer SasPay (une seule fois)</h3><ol style="padding-left:18px;line-height:1.55;font-size:14px">
+    <li><b>Supabase</b> › SQL Editor › collez <b>boutique.sql</b> (dans le zip) › Run.</li>
+    <li><b>SasPay</b> (app.saspay.me) › Développeur › clés API : créez une clé de portée <b>PAYIN</b> ou <b>BOTH</b>. Commencez par <b>sk_test_…</b> pour essayer.</li>
+    <li><b>SasPay</b> › Développeur › Webhooks › nouveau : adresse<br><code style="word-break:break-all">${esc(hook)}</code> <button class="soft" style="padding:2px 8px" onclick="gamCopy('${esc(hook)}')">📋</button><br>événements <b>transaction.success</b>, <b>transaction.failed</b>, <b>transaction.cancelled</b>. Copiez TOUT DE SUITE le « signing secret » (affiché une seule fois).</li>
+    <li><b>Cloudflare</b> › votre projet › Paramètres › Variables et secrets › type <b>Secret</b> : <b>SASPAY_API_KEY</b>, <b>SASPAY_WEBHOOK_SECRET</b>, <b>SUPABASE_SERVICE_ROLE_KEY</b> (Supabase › Project Settings › API Keys › clé secrète). Puis redéployez.</li>
+    <li>Ici : ⚙️ Monnaies (ex. USD = 1, XOF = 600). Puis sur un de vos produits : 📦 Livraison automatique › envoyez le PDF.</li>
+    <li>Faites un achat test en sk_test, puis remplacez par <b>sk_live_…</b> dans Cloudflare.</li></ol>
+    <p style="background:#FEE2E2;border-radius:10px;padding:8px;font-size:13px">🔒 Ne collez JAMAIS vos clés secrètes dans l’app, dans un chat ou dans un message : seulement dans Cloudflare.</p><button class="pbtn gray" onclick="closeM();go('admin')">Fermer</button>`); }
 
 window.addEventListener('pagehide', () => { if (live) leaveLive(true); });
 
