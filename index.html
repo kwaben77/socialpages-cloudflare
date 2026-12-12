@@ -20210,6 +20210,88 @@ async function svuGptBuild(k, files) { const V = svuG[k], R = V.res; if (!R) ret
   const gap = Math.round(sr * 0.22), n = out.reduce((a, b) => a + b.length, 0) + gap * (out.length - 1), buf = svCtx().createBuffer(1, Math.max(1, n), sr), d = buf.getChannelData(0), P = []; let o = 0; out.forEach((a, k) => { d.set(a, o); P.push([parts[k], o / sr, (o + a.length) / sr]); o += a.length + gap; });
   s.vb = buf; s.vtk = text; s.vparts = P; delete s.vwho; if (!s.clip) s.dur = svsNeed(s); return true; }; })();
 
+// ===================== 🎞️ CLIPS IA + VOIX CALÉE SUR LA BOUCHE (c170) : une réplique = un clip =====================
+// On importe des vidéos SANS son (avatar qui parle, qui montre le produit…), on colle le texte : l'appli repère quand la bouche bouge
+// et pose la voix dessus (début et fin calés, voix un peu accélérée ou ralentie sans changer le timbre, de 80 à 125 %).
+// Honnête : les lèvres ne prononcent pas exactement les mots (il faudrait un service payant de « lip-sync »).
+
+// ---------- étirer une voix sans changer sa hauteur (WSOLA)
+function svyStretch(x, sr, f) { if (Math.abs(f - 1) < 0.01) return Float32Array.from(x); const N = Math.round(sr * 0.03) & ~1, Hs = N / 2, Ha = Hs / f, S = Math.round(sr * 0.012), outLen = Math.round(x.length * f), y = new Float32Array(outLen + N), w = new Float32Array(N), nrm = new Float32Array(outLen + N);
+  for (let i = 0; i < N; i++) w[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N);
+  let prev = 0; for (let k = 0, o = 0; o < outLen; k++, o += Hs) { const p = Math.round(k * Ha); let best = p, bc = -Infinity;
+    if (k > 0) { const nat = prev + Hs; for (let d = -S; d <= S; d += 2) { const q = p + d; if (q < 0 || q + N >= x.length) continue; let c = 0; for (let j = 0; j < N; j += 3) c += x[q + j] * (x[nat + j] || 0); if (c > bc) { bc = c; best = q; } } }
+    best = Math.max(0, Math.min(x.length - N - 1, best)); for (let j = 0; j < N; j++) { y[o + j] += x[best + j] * w[j]; nrm[o + j] += w[j]; } prev = best; }
+  const out = new Float32Array(outLen); for (let i = 0; i < outLen; i++) out[i] = nrm[i] > 1e-3 ? y[i] / nrm[i] : 0; return out; }
+
+// ---------- quand la bouche bouge-t-elle ? (visage : ouverture de la mâchoire ; sinon : mouvement au centre de l'image)
+let svyFL = null;
+async function svyLandmarker() { if (svyFL) return svyFL; const V = await Promise.race([phVision(), new Promise(r => setTimeout(() => r(null), 20000))]); if (!V) return null;
+  for (const dl of ['GPU', 'CPU']) { try { svyFL = await V.m.FaceLandmarker.createFromOptions(V.fs, { baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task', delegate: dl }, runningMode: 'IMAGE', numFaces: 2, outputFaceBlendshapes: true }); return svyFL; } catch (e) {} } return null; }
+function svyTalk(T, A, dt) { // A[t] = activité ; renvoie la fenêtre où la personne parle
+  const n = A.length; if (n < 3) return null; const S = [...A].sort((a, b) => a - b), p95 = S[Math.floor(n * 0.95)] || 0, th = Math.max(p95 * 0.32, 1e-4); if (p95 < 1e-4) return null;
+  let segs = [], a = -1; for (let i = 0; i < n; i++) { const on = A[i] > th; if (on && a < 0) a = i; if ((!on || i === n - 1) && a >= 0) { segs.push([T[a], T[on ? i : i - 1] + dt]); a = -1; } }
+  segs = segs.reduce((R, s) => { const l = R[R.length - 1]; if (l && s[0] - l[1] < 0.45) l[1] = s[1]; else R.push(s); return R; }, []).filter(s => s[1] - s[0] >= 0.3); if (!segs.length) return null;
+  return { t0: segs[0][0], t1: segs[segs.length - 1][1], segs }; }
+async function svyAnalyze(v, cb, motion) { const FPS = 10, len = Math.min(v.duration || 0, 60), n = Math.max(3, Math.floor(len * FPS)), c = document.createElement('canvas'), sc = Math.min(1, 320 / Math.max(v.videoWidth, v.videoHeight)); c.width = Math.max(8, Math.round(v.videoWidth * sc)); c.height = Math.max(8, Math.round(v.videoHeight * sc)); const x = c.getContext('2d', { willReadFrequently: true });
+  const MF = motion ? null : window.svyMouthFn, FL = motion || MF ? null : await svyLandmarker().catch(() => null), T = [], F = [[], []], X = [0, 0], M = []; let prev = null, how = MF || FL ? 'visage' : 'mouvement', faces = 0;
+  for (let k = 0; k < n; k++) { const t = k / FPS; await svSeek(v, t); x.drawImage(v, 0, 0, c.width, c.height); T.push(t);
+    if (how === 'visage') { let R = []; try { if (MF) R = MF(c, t) || []; else { const r = FL.detect(c); R = (r.faceBlendshapes || []).map((b, j) => ({ jaw: (b.categories.find(q => q.categoryName === 'jawOpen')?.score || 0) + 0.5 * (b.categories.find(q => q.categoryName === 'mouthFunnel')?.score || 0), x: (r.faceLandmarks?.[j] || []).reduce((a, p) => a + p.x, 0) / Math.max(1, r.faceLandmarks?.[j]?.length || 1) })); } } catch (e) {}
+      R.sort((a, b) => a.x - b.x); faces = Math.max(faces, R.length); [0, 1].forEach(j => { F[j].push(R[j]?.jaw ?? NaN); if (R[j]) X[j] = R[j].x; }); }
+    else { const d = x.getImageData(Math.round(c.width * 0.25), Math.round(c.height * 0.15), Math.round(c.width * 0.5), Math.round(c.height * 0.45)).data; let s = 0; if (prev) for (let i = 0; i < d.length; i += 16) s += Math.abs(d[i] - prev[i]) + Math.abs(d[i + 1] - prev[i + 1]); M.push(prev ? s / (d.length / 16) : 0); prev = d; }
+    if (cb && k % 5 === 0) cb((k + 1) / n); if (k % 8 === 0) await new Promise(r => setTimeout(r, 0)); }
+  if (how === 'visage' && !faces) return svyAnalyze(v, cb, true);
+  let A, fx = 0.5; if (how === 'visage') { const act = J => J.map((q, i) => { const a = J[i - 1], b = J[i + 1], d1 = isNaN(q) || isNaN(a) ? 0 : Math.abs(q - a), d2 = isNaN(q) || isNaN(b) ? 0 : Math.abs(b - q); return Math.max(d1, d2); }); // changement d'ouverture de la bouche d'une image à l'autre
+    const A0 = act(F[0]), A1 = faces > 1 ? act(F[1]) : A0.map(() => 0), s0 = A0.reduce((a, b) => a + b, 0), s1 = A1.reduce((a, b) => a + b, 0); A = s1 > s0 ? A1 : A0; fx = s1 > s0 ? X[1] : X[0]; }
+  else A = M.map((_, i) => M.slice(Math.max(0, i - 1), i + 2).reduce((a, b) => a + b, 0) / 3);
+  const w = svyTalk(T, A, 1 / FPS); return w ? { ...w, how, faces, x: fx, len } : { t0: 0.2, t1: Math.max(0.6, len - 0.2), segs: [], how: 'aucun', faces, x: fx, len }; }
+
+// ---------- calage d'une scène : la voix commence quand la bouche s'ouvre et finit quand elle se ferme
+function svySyncScene(i) { const s = skv.scenes[i], A = s?.svy, c = s?.clip; if (!A || !c || !s.vb) return; if (!s.vbRaw || s.vbRawK !== s.vtk) { s.vbRaw = s.vb; s.vbRawK = s.vtk; s.vpRaw = s.vparts; }
+  const raw = s.vbRaw, sr = raw.sampleRate, L = raw.duration, room = Math.max(0.6, A.t1 - A.t0), f = Math.max(0.8, Math.min(1.25, room / L)), ff = Math.abs(f - 1) < 0.04 ? 1 : f;
+  const a = ff === 1 ? raw.getChannelData(0) : svyStretch(raw.getChannelData(0), sr, ff), b = svCtx().createBuffer(1, Math.max(1, a.length), sr); b.getChannelData(0).set(a); s.vb = b; s.vparts = (s.vpRaw || [[svsTxt(s), 0, L]]).map(([t, p0, p1]) => [t, p0 * ff, p1 * ff]);
+  const off = +s.svyOff || 0, cin = Math.max(0, Math.min(c.len - 0.5, A.t0 - 0.25 - off)), need = 0.25 + b.duration + 0.35; c.in = Math.round(cin * 100) / 100; c.out = Math.round(Math.min(c.len, c.in + Math.max(need, 0.8)) * 100) / 100; s.dur = Math.round((c.out - c.in) * 100) / 100;
+  s.svyF = ff; s.svyShort = c.out - c.in < 0.25 + b.duration - 0.05; }
+(() => { const g0 = svsGen; svsGen = async function (i) { const s = skv.scenes[i]; if (s?.svy) { delete s.vbRaw; } const r = await g0.apply(this, arguments); try { if (r && skv.scenes[i]?.svy) svySyncScene(i); } catch (e) { console.warn('sync', e); } return r; }; })();
+
+// ---------- l'outil : dialogue + clips dans l'ordre
+let svyD = null;
+function svyParse(txt) { return String(txt || '').replace(/\r/g, '').split('\n').map(l => l.trim()).filter(Boolean).map(l => { if (/^[\[(](plan|respiration|silence|pause|b-?roll)[^\])]*[\])]\s*$/i.test(l)) return { breath: 1, text: '' }; const m = l.match(/^\**\s*([^:：«"]{1,24}?)\s*\**\s*[:：]\s*(.+)$/); return m && !/^https?$/i.test(m[1]) ? { who: m[1].trim(), text: m[2].replace(/^[«"“]\s*|\s*[»"”]$/g, '').trim() } : { who: '', text: l.replace(/^[«"“]\s*|\s*[»"”]$/g, '') }; }); }
+function svyOpen() { svyD ||= { txt: '', ty: {}, files: [] }; const D = svyD, L = svyParse(D.txt), who = [...new Set(L.filter(l => l.who).map(l => l.who))], need = L.length;
+  openM(`<h3>🎞️ Clips IA + voix sur la bouche</h3><p class="mt">Une réplique = un clip vidéo sans son (l’avatar qui parle, qui montre le produit). L’appli repère quand la bouche bouge et y pose la voix. Mettez « (plan) » pour un plan sans parole (les deux qui écoutent, le produit…).</p>
+    <div class="fg"><label>Le texte, une réplique par ligne (« Nom : texte » pour un dialogue)</label><textarea rows="6" style="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1.5px solid #D1D5DB;font:inherit" placeholder="Awa : Tu sais pourquoi ton argent disparaît chaque mois ?&#10;Nadia : Non, dis-moi !&#10;(plan)&#10;Awa : On fait son budget sur son plus petit mois." oninput="svyD.txt=this.value" onchange="svyOpen()">${esc(D.txt)}</textarea></div>
+    ${who.length ? `<p class="mt" style="font-weight:700;margin:6px 0 4px">Les voix</p>${who.map(n => `<div style="display:flex;align-items:center;gap:6px;margin:3px 0"><b style="flex:1">${esc(n)}</b><div class="afchips" style="margin:0">${['femme', 'homme', 'fille', 'garcon', 'mamie', 'papi'].map(k => `<button type="button" class="${(D.ty[n] || svuTy(n === who[1] ? 'homme' : 'femme')) === k ? 'on' : ''}" style="padding:3px 8px;font-size:12px" onclick="svyD.ty[${JSON.stringify(n).replace(/"/g, '&quot;')}]='${k}';svyOpen()">${TH_TY[k].n}</button>`).join('')}</div></div>`).join('')}` : ''}
+    ${need ? `<p class="mt">${need} réplique${need > 1 ? 's' : ''} → ${need} clip${need > 1 ? 's' : ''} à importer, dans l’ordre.${need > SVS_MAX ? ` ⚠️ ${SVS_MAX} au maximum sur cet appareil.` : ''}</p>` : ''}
+    <button class="pill" style="width:100%;background:#2563EB" onclick="svPickMulti('video/*',fs=>{svyD.files=fs;svyOpen()})">🎞️ ${D.files.length ? `${D.files.length} clip${D.files.length > 1 ? 's' : ''} choisi${D.files.length > 1 ? 's' : ''} (changer)` : 'Choisir les clips (dans l’ordre)'}</button>
+    ${D.files.length && need && D.files.length !== need ? `<p class="mt" style="color:#B45309">⚠️ ${D.files.length} clips pour ${need} répliques : ${D.files.length < need ? 'les dernières répliques n’auront pas de clip' : 'les clips en trop seront ignorés'}.</p>` : ''}
+    <button class="pill" style="width:100%;margin-top:10px;background:linear-gradient(135deg,#DC2626,#7C3AED)" onclick="svyGo()">🎬 Créer la vidéo et caler les voix</button>
+    <small class="mt">Conseils : un seul visage par clip, de face ou de trois-quarts, en plan moyen ; un clip à peu près de la durée de la phrase (5 à 8 s). Les lèvres ne prononcent pas exactement les mots : changez d’angle souvent.</small><button class="pbtn gray" onclick="closeM()">Fermer</button>`); }
+function svPickMulti(acc, cb) { const i = document.createElement('input'); i.type = 'file'; i.accept = acc; i.multiple = true; i.onchange = () => cb([...i.files]); i.click(); }
+async function svyGo() { const D = svyD, L = svyParse(D.txt).slice(0, SVS_MAX); if (!L.length) return toast('Écrivez au moins une réplique.'); if (!D.files.length) return toast('Choisissez les clips.');
+  if (skv.scenes.some(s => !s.svb) && skv.scenes.length > 1 && !confirm('Remplacer les scènes actuelles par les clips ?')) return;
+  openM(`<h3>🎞️ Préparation</h3><div class="svprog"><i id="svy-bar"></i></div><p class="mt" id="svy-msg">Chargement des clips…</p>`); const bar = p => { const b = $('svy-bar'); if (b) b.style.width = Math.round(p * 100) + '%'; }, msg = t => { const m = $('svy-msg'); if (m) m.textContent = t; };
+  const SC = []; try {
+    for (let i = 0; i < L.length; i++) { const f = D.files[i]; if (!f) break; msg(`Clip ${i + 1} / ${L.length} : chargement…`); const url = URL.createObjectURL(f), v = await svVideoEl(url), id = 'v' + skId(); svVids[id] = v; const len = Math.min(v.duration || 5, 60), l = L[i];
+      const s = { clip: { id, url, name: f.name, len, in: 0, out: Math.round(Math.min(len, l.breath ? 2.2 : 15) * 100) / 100, sound: false, buf: null, cap: '' }, dur: 0, doc: { w: v.videoWidth, h: v.videoHeight, bg: { t: 'color', a: '#000' }, objs: [], assets: {} }, vt: l.text };
+      s.dur = s.clip.out - s.clip.in; if (l.who) s.svuWho = l.who;
+      if (!l.breath && l.text) { msg(`Clip ${i + 1} / ${L.length} : je regarde la bouche…`); s.svy = await svyAnalyze(v, p => bar((i + p) / L.length)); } SC.push(s); bar((i + 1) / L.length); }
+  } catch (e) { closeM(); return toast('⚠️ ' + (e.message || e), 6000); }
+  const S = skv; S.scenes = SC; S.vmode = 'scene'; S.castOff = true; S.cast ||= {}; [...new Set(L.map(l => l.who).filter(Boolean))].forEach((n, k) => S.cast[n] = D.ty[n] || (k === 1 ? 'homme' : 'femme'));
+  if (L.some(l => l.who)) S.aiNote ||= vget('ttslang', 'fr') === 'en' ? 'Characters and voices created with AI' : 'Personnages et voix créés par IA';
+  vset('ttssub', '1'); S.subs = { ...(S.subs || {}), on: true, st: 'mot', pos: 'bottom', col: S.subs?.col || '#FACC15' }; msg('Création des voix…'); bar(0.02); closeM(); svEnv(); svForm();
+  await svsGenAll(); if (skv?.subs) { skv.subs.st = 'mot'; skv.subs.on = true; } svForm(); const how = SC.filter(s => s.svy).map(s => s.svy.how);
+  toast(how.includes('aucun') || how.includes('mouvement') ? `🎞️ Voix calées. ${how.filter(h => h !== 'visage').length} clip(s) sans visage net : calage approximatif, réglez avec 🎯.` : '🎞️ Voix calées sur la bouche. Réglez une scène avec 🎯 si besoin.', 6000); }
+// ---------- réglage fin d'une scène
+function svyAdj(i) { const s = skv.scenes[i], A = s.svy, c = s.clip; if (!A) return; const off = +s.svyOff || 0;
+  openM(`<h3>🎯 Calage de la scène ${i + 1}</h3><p class="mt">${A.how === 'visage' ? `👄 Bouche repérée${A.faces > 1 ? ` (${A.faces} visages : la personne ${A.x < 0.5 ? 'de gauche' : 'de droite'} parle)` : ''}` : A.how === 'mouvement' ? '〰️ Pas de visage net : calage sur le mouvement' : '❔ Rien de net : la voix est posée sur tout le clip'} · parle de ${A.t0.toFixed(1)} s à ${A.t1.toFixed(1)} s du clip.</p>
+    <p class="mt">Voix : ${s.vb ? s.vb.duration.toFixed(1) + ' s' : '—'}${s.svyF && s.svyF !== 1 ? ` (${s.svyF > 1 ? 'ralentie' : 'accélérée'} à ${Math.round(100 / s.svyF)} %)` : ''} · scène ${s.dur.toFixed(1)} s${s.svyShort ? ' · ⚠️ le clip est un peu court pour la phrase : raccourcissez-la' : ''}.</p>
+    <p class="mt" style="font-weight:700;margin:8px 0 4px">La voix arrive…</p><div class="afchips">${[[-0.3, '⏪ 0,3 s plus tôt'], [-0.1, '◀️ 0,1 s'], [0.1, '0,1 s ▶️'], [0.3, '0,3 s plus tard ⏩']].map(([d, n]) => `<button type="button" onclick="skv.scenes[${i}].svyOff=Math.round(((+skv.scenes[${i}].svyOff||0)+(${d}))*100)/100;svySyncScene(${i});svsBuild();svyAdj(${i})">${n}</button>`).join('')}</div>
+    <small class="mt">Décalage actuel : ${off === 0 ? 'aucun' : (off > 0 ? 'voix plus tôt de ' : 'voix plus tard de ') + Math.abs(off).toFixed(1) + ' s'}.</small>
+    <div class="grid2" style="margin-top:8px"><button class="soft" onclick="closeM();svForm();setTimeout(svPlay,200)">▶️ Voir la vidéo</button><button class="soft" onclick="skv.scenes[${i}].svyOff=0;svySyncScene(${i});svsBuild();svyAdj(${i})">↺ Calage automatique</button></div><button class="pbtn gray" onclick="closeM();svForm()">Fermer</button>`); }
+(() => { const f0 = svForm; svForm = function () { try { skv?.scenes?.forEach(s => { if (s.clip && Math.abs(s.dur * 100 - Math.round(s.dur * 100)) > 1e-6) { s.dur = Math.floor(s.dur * 10) / 10; s.clip.out = Math.round((s.clip.in + s.dur) * 100) / 100; } }); } catch (e) {}
+  const r = f0.apply(this, arguments); try { document.querySelectorAll('.svsc > div').forEach((card, i) => { const s = skv.scenes[i]; if (!s?.svy || card.querySelector('.svy-b')) return; (card.querySelector('span') || card).insertAdjacentHTML('afterbegin', `<button type="button" class="svy-b" onclick="svyAdj(${i})" title="Calage voix" style="font-size:12px;padding:2px 6px">🎯</button>`); }); } catch (e) {} return r; }; })();
+SVU_MOD.push(['clips', '🎞️', 'Clips IA + voix sur la bouche']);
+(() => { const m0 = svuModel; svuModel = function (k) { if (k === 'clips') return svyOpen(); return m0.apply(this, arguments); }; })();
+
 // ===================== 🔍 TROUVER MA NICHE (c165) : sous-niches, vérification par les avis, note, puis « Créer ma gamme » =====================
 // L'appli ne lit pas les ventes d'Etsy / Amazon / Gumroad (ces sites ne le permettent pas). Méthode de la vidéo : on ouvre la recherche,
 // on regarde les 3 ou 4 premiers produits PAYANTS et on note leur nombre d'avis (la plupart des acheteurs qui laissent un avis ont acheté).
