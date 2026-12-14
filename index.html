@@ -20326,6 +20326,75 @@ function svyAdj(i) { const s = skv.scenes[i], A = s.svy, c = s.clip; if (!A) ret
 SVU_MOD.push(['clips', '🎞️', 'Clips IA + voix sur la bouche']);
 (() => { const m0 = svuModel; svuModel = function (k) { if (k === 'clips') return svyOpen(); return m0.apply(this, arguments); }; })();
 
+// ---------- c180 : EXPORT FLUIDE DES CLIPS (plus de personnages figés)
+// Les clips des générateurs vidéo n'ont souvent qu'UNE image clé (au début). Avant, l'export « sautait » dans le clip à chaque
+// image : le téléphone devait tout redécoder depuis le début → trop lent → au bout de 0,9 s on gardait l'ancienne image.
+// Maintenant, pendant l'export, chaque clip est lu directement (WebCodecs) image après image, dans l'ordre, sans saut :
+// chaque image de la vidéo finale reçoit la vraie image du clip. Si le téléphone ne sait pas faire, on revient à l'ancienne
+// méthode mais en ATTENDANT la vraie image (plus d'abandon au bout de 0,9 s).
+const SVW_SEEK0 = svSeek; let svwOn = false;
+function svwBoxes(d, a, b, out) { for (let i = a; i + 8 <= b;) { let n = (d[i] << 24 | d[i + 1] << 16 | d[i + 2] << 8 | d[i + 3]) >>> 0, h = 8; const t = String.fromCharCode(d[i + 4], d[i + 5], d[i + 6], d[i + 7]); if (n === 1) { n = Number(new DataView(d.buffer, d.byteOffset + i + 8, 8).getBigUint64(0)); h = 16; } else if (n === 0) n = b - i; if (n < 8) break; out.push({ t, s: i + h, e: Math.min(b, i + n) }); i += n; } return out; }
+function svwKid(d, bx, t) { return svwBoxes(d, bx.s, bx.e, []).find(x => x.t === t); }
+function svwParse(d) {
+  const dv = new DataView(d.buffer, d.byteOffset, d.byteLength), u32 = o => dv.getUint32(o), top = svwBoxes(d, 0, d.length, []), moov = top.find(x => x.t === 'moov'); if (!moov) return null;
+  for (const trak of svwBoxes(d, moov.s, moov.e, []).filter(x => x.t === 'trak')) {
+    const mdia = svwKid(d, trak, 'mdia'); if (!mdia) continue; const hdlr = svwKid(d, mdia, 'hdlr'); if (!hdlr || String.fromCharCode(...d.subarray(hdlr.s + 8, hdlr.s + 12)) !== 'vide') continue;
+    const tkhd = svwKid(d, trak, 'tkhd'); if (tkhd) { const v1 = d[tkhd.s] === 1, mo = tkhd.s + (v1 ? 52 : 40); if (u32(mo) !== 0x10000 || u32(mo + 4) !== 0 || u32(mo + 12) !== 0 || u32(mo + 16) !== 0x10000) return null; } /* vidéo tournée → ancienne méthode */
+    const mdhd = svwKid(d, mdia, 'mdhd'), ts = d[mdhd.s] === 1 ? u32(mdhd.s + 20) : u32(mdhd.s + 12);
+    let e0 = 0; const edts = svwKid(d, trak, 'edts'), elst = edts && svwKid(d, edts, 'elst');
+    if (elst) { const v1 = d[elst.s] === 1, n = u32(elst.s + 4); let o = elst.s + 8; for (let k = 0; k < n; k++) { const mt = v1 ? Number(dv.getBigInt64(o + 8)) : dv.getInt32(o + 4); if (mt >= 0) { e0 = mt; break; } o += v1 ? 20 : 12; } }
+    const stbl = svwKid(d, svwKid(d, mdia, 'minf'), 'stbl'), K = t => svwKid(d, stbl, t), stsd = K('stsd');
+    const ent = svwBoxes(d, stsd.s + 8, stsd.e, [])[0]; if (!ent || !/^avc[13]$/.test(ent.t)) return null;
+    const avcC = svwBoxes(d, ent.s + 78, ent.e, []).find(x => x.t === 'avcC'); if (!avcC) return null;
+    const desc = d.slice(avcC.s, avcC.e), codec = 'avc1.' + [1, 2, 3].map(k => desc[k].toString(16).padStart(2, '0')).join('');
+    const W = dv.getUint16(ent.s + 24), H = dv.getUint16(ent.s + 26);
+    const sz = K('stsz'), fix = u32(sz.s + 4), N = u32(sz.s + 8), size = []; for (let k = 0; k < N; k++) size.push(fix || u32(sz.s + 12 + k * 4));
+    const dts = []; { const b = K('stts'); let o = b.s + 8, t = 0; for (let k = u32(b.s + 4); k-- > 0; o += 8) for (let c = u32(o), dl = u32(o + 4); c-- > 0;) { dts.push(t); t += dl; } }
+    const cts = new Array(N).fill(0); { const b = K('ctts'); if (b) { const v1 = d[b.s] === 1; let o = b.s + 8, i = 0; for (let k = u32(b.s + 4); k-- > 0; o += 8) { const c = u32(o), off = v1 ? dv.getInt32(o + 4) : u32(o + 4); for (let j = 0; j < c && i < N; j++) cts[i++] = off; } } }
+    const co = []; { const b = K('stco'), b6 = K('co64'); if (b) for (let k = 0, n = u32(b.s + 4); k < n; k++) co.push(u32(b.s + 8 + k * 4)); else if (b6) for (let k = 0, n = u32(b6.s + 4); k < n; k++) co.push(Number(dv.getBigUint64(b6.s + 8 + k * 8))); }
+    const off = []; { const b = K('stsc'), n = u32(b.s + 4), R = []; for (let k = 0; k < n; k++) R.push([u32(b.s + 8 + k * 12), u32(b.s + 12 + k * 12)]); let i = 0; for (let c = 0; c < co.length && i < N; c++) { let per = 0; for (const r of R) if (r[0] <= c + 1) per = r[1]; let p = co[c]; for (let j = 0; j < per && i < N; j++) { off.push(p); p += size[i++]; } } }
+    const key = new Uint8Array(N); { const b = K('stss'); if (b) for (let k = 0, n = u32(b.s + 4); k < n; k++) key[u32(b.s + 8 + k * 4) - 1] = 1; else key.fill(1); }
+    const S = []; for (let k = 0; k < N && k < off.length; k++) S.push({ o: off[k], n: size[k], dts: dts[k], pts: Math.round((dts[k] + cts[k] - e0) * 1e6 / ts), key: !!key[k] });
+    return S.length ? { codec, desc, W, H, S } : null;
+  }
+  return null;
+}
+async function svwInit(v) {
+  if (v._wd !== undefined) return v._wd; v._wd = null;
+  try { if (!window.VideoDecoder || !window.EncodedVideoChunk || !v.src) return null;
+    const d = new Uint8Array(await (await fetch(v.src)).arrayBuffer()), P = svwParse(d); if (!P) return null;
+    const cfg = { codec: P.codec, description: P.desc, codedWidth: P.W, codedHeight: P.H, optimizeForLatency: true };
+    if (!(await VideoDecoder.isConfigSupported(cfg)).supported) return null;
+    const W = { d, P, cfg, fr: [], i: 0, end: false, err: null, last: -1, cv: document.createElement('canvas') };
+    W.mk = () => { try { W.dec?.close(); } catch (e) {} W.fr.forEach(f => f.close()); W.fr = []; W.end = false; W.err = null; W.dec = new VideoDecoder({ output: f => W.fr.push(f), error: e => W.err = e }); W.dec.configure(cfg); };
+    return v._wd = W; } catch (e) { return null; }
+}
+function svwFree(v) { const W = v?._wd; if (!W) return; try { W.dec?.close(); } catch (e) {} W.fr.forEach(f => f.close()); W.fr = []; W.dec = null; W.last = -1; }
+async function svwFrame(v, t) { /* donne la vraie image du clip à l'instant t (secondes) dans v._wc */
+  const W = await svwInit(v); if (!W) return false; const S = W.P.S, us = Math.round(t * 1e6), tol = 2000, maxTs = () => W.fr.length ? W.fr[W.fr.length - 1].timestamp : -1;
+  let want = 0; for (let k = 0; k < S.length; k++) if (S[k].pts <= us + tol && S[k].pts >= S[want].pts) want = k;
+  const far = W.dec && W.i < want && S.slice(W.i, want + 1).some(s => s.key) && want - W.i > 90;
+  if (!W.dec || W.err || us + tol < W.last || far) { let k = want; while (k > 0 && !S[k].key) k--; W.mk(); W.i = k; }
+  const t0 = performance.now();
+  while (!(maxTs() > us + tol) && !W.end) {
+    if (W.err) return false; if (performance.now() - t0 > 15000) return false;
+    if (W.i < S.length) { const s = S[W.i++]; W.dec.decode(new EncodedVideoChunk({ type: s.key ? 'key' : 'delta', timestamp: s.pts, data: W.d.subarray(s.o, s.o + s.n) })); if (W.dec.decodeQueueSize > 3 || W.i % 8 === 0) await new Promise(r => setTimeout(r, 0)); }
+    else { await W.dec.flush().catch(e => W.err = e); W.end = true; }
+  }
+  W.fr.sort((a, b) => a.timestamp - b.timestamp); let pick = -1; W.fr.forEach((f, k) => { if (f.timestamp <= us + tol) pick = k; }); if (pick < 0) pick = 0; const f = W.fr[pick]; if (!f) return false;
+  const c = W.cv, k = Math.min(1, 1280 / Math.max(f.displayWidth, f.displayHeight)), w = Math.round(f.displayWidth * k), h = Math.round(f.displayHeight * k); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  c.getContext('2d').drawImage(f, 0, 0, w, h); W.last = f.timestamp; W.fr.splice(0, pick).forEach(x => x.close()); v._wc = c; v._wt = t; return true;
+}
+function svSeekSure(v, t) { t = Math.max(0, Math.min(t, (v.duration || 1) - 0.04)); if (Math.abs(v.currentTime - t) < 0.015 && v.readyState >= 2 && !v.seeking) return Promise.resolve();
+  return new Promise(res => { let ok = false; const h = () => { if (ok) return; ok = true; v.removeEventListener('seeked', h); res(); }; v.addEventListener('seeked', h); v.currentTime = t; setTimeout(h, 10000); }); }
+async function svwSeek(v, t) { v._wc = null; svwUsed.add(v); if (await svwFrame(v, Math.max(0, t)).catch(() => false)) return; return svSeekSure(v, t); }
+(() => { const p0 = svPrepT; svPrepT = async function (t, live) {
+  if (live) { if (svwOn) svwStop(); return p0.apply(this, arguments); }
+  svwOn = true; svwLast = performance.now(); svwUsed = new Set(); const s0 = svSeek; svSeek = svwSeek; try { return await p0.apply(this, arguments); } finally { svSeek = s0; svwLast = performance.now(); Object.values(svVids).forEach(v => { if (!svwUsed.has(v) && v._wd?.dec) svwFree(v); }); clearTimeout(svwTo); svwTo = setTimeout(svwStop, 4000); } }; })();
+let svwLast = 0, svwUsed = new Set(), svwTo = 0;
+function svwStop() { svwOn = false; Object.values(svVids).forEach(v => { v._wc = null; svwFree(v); }); }
+(() => { const f0 = svVF; svVF = function (v) { if (svwOn && v?._wc && performance.now() - svwLast < 3000) return v._wc; return f0.apply(this, arguments); }; })();
+
 // ===================== 🎭 UNE VRAIE VOIX DIFFÉRENTE POUR CHAQUE PERSONNAGE (dialogues, podcast, micro-trottoir) (c173) =====================
 // Avant : en français, une seule voix (rendue plus grave ou plus aiguë) → l'animateur et un passant pouvaient avoir la même voix.
 // Maintenant : français = voix « Siwis » + les voix du modèle Piper « MLS » (125 voix, licence CC BY 4.0, usage commercial permis),
