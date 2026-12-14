@@ -20281,7 +20281,7 @@ async function svyAnalyze(v, cb, motion) { const FPS = 10, len = Math.min(v.dura
 
 // ---------- calage d'une scène : la voix commence quand la bouche s'ouvre et finit quand elle se ferme
 function svySyncScene(i) { const s = skv.scenes[i], A = s?.svy, c = s?.clip; if (!A || !c || !s.vb) return; if (!s.vbRaw || s.vbRawK !== s.vtk) { s.vbRaw = s.vb; s.vbRawK = s.vtk; s.vpRaw = s.vparts; }
-  const raw = s.vbRaw, sr = raw.sampleRate, L = raw.duration, room = Math.max(0.6, A.t1 - A.t0), f = Math.max(0.72, Math.min(1.25, room / L)), ff = Math.abs(f - 1) < 0.04 ? 1 : f;
+  const raw = s.vbRaw, sr = raw.sampleRate, L = raw.duration, room = Math.max(0.6, A.t1 - A.t0), f = Math.max(0.88, Math.min(1.12, room / L)) /* c178 : accélérer/ralentir fort abîme la voix ; au-delà, le clip continue un peu après la bouche */, ff = Math.abs(f - 1) < 0.04 ? 1 : f;
   const a = ff === 1 ? raw.getChannelData(0) : svyStretch(raw.getChannelData(0), sr, ff), b = svCtx().createBuffer(1, Math.max(1, a.length), sr); b.getChannelData(0).set(a); s.vb = b; s.vparts = (s.vpRaw || [[svsTxt(s), 0, L]]).map(([t, p0, p1]) => [t, p0 * ff, p1 * ff]);
   const off = +s.svyOff || 0, cin = Math.max(0, Math.min(c.len - 0.5, A.t0 - 0.25 - off)), need = 0.25 + b.duration + 0.35; c.in = Math.round(cin * 100) / 100; c.out = Math.round(Math.min(c.len, c.in + Math.max(need, 0.8)) * 100) / 100; s.dur = Math.round((c.out - c.in) * 100) / 100;
   s.svyF = ff; s.svyShort = c.out - c.in < 0.25 + b.duration - 0.05; }
@@ -20449,7 +20449,9 @@ function svoRecSet(who, t, a, sr) { skv.myVox ||= {}; skv.myVox[svoKey(who, t)] 
   } catch (e) { if (e?.message === pvTtsErr('stop').message) throw e; console.warn('voix perso', e); if (!AI.sxWarn) { AI.sxWarn = 1; toast('⚠️ Voix des personnages pas encore chargée (connexion ?) : voix habituelle utilisée pour l’instant.', 6000); } return s0.apply(this, arguments); }
   if (V.k.startsWith('fr:mls:')) { if (t2.kid) pf *= 1.05; else if (t2.old) pf *= 0.97; } else if (/^fr:siwis/.test(V.k) && t2.kid) pf *= 1.1; // enfant : voix de femme un peu plus aiguë (pas de forte déformation)
   let a = Float32Array.from(r.a); const sr = r.sr, rate = (V.k.startsWith('fr:mls:') || (V.k.startsWith('fr:tom') && !V.tomKo)) && !(window.ttsStub && !window.svoPiperTest) ? 1 : (V.r || 1); delete V.tomKo;
-  if (Math.abs(pf - 1) > 0.01) a = pvLgResample(a, sr * pf, sr); const st = pf / rate; if (Math.abs(st - 1) > 0.01 && typeof svyStretch === 'function') a = svyStretch(a, sr, st);
+  if (V.k === 'fr:siwis' && Math.abs((V.p || 1) - 1) < 0.01 && Math.abs((V.r || 1) - 1) < 0.01) return { a, sr }; // c178 : la voix exacte (animatrice) n'est jamais retouchée
+  if (Math.abs(pf - 1) > 0.01) a = pvLgResample(a, sr * pf, sr); // c178 : le ton = un seul rééchantillonnage (plus de double traitement qui rend la voix « usée »)
+  if (Math.abs(rate - 1) > 0.01 && typeof svyStretch === 'function') a = svyStretch(a, sr, 1 / rate); // vitesse seulement si on l'a choisie
   return { a, sr }; }; })();
 // ---------- une scène dont la voix d'un personnage a changé : on refait sa voix toute seule
 function svoScenesOf(n) { return (skv?.scenes || []).map((s, i) => ({ s, i })).filter(({ s }) => s.svuWho === n || (!skv.castOff && (() => { try { return svcSplit(s.vt).some(p => p.who === n); } catch (e) { return false; } })())); }
