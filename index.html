@@ -19601,7 +19601,7 @@ const SVD_ONO = [[svpKw('tombe|chute|boum|bam$|crash|falls?$|fell$'), 'BOUM !', 
 const SVD_EMO = [[svpKw('soleil|sun$|sunny'), '☀️'], [svpKw('c[œo]eur|aime$|aiment|amour|love'), '❤️'], [svpKw('[ée]toile|star$|stars$'), '⭐'], [svpKw('lune$|moon'), '🌙'], [svpKw('fleur|flower'), '🌸'], [svpKw('pluie|rain$'), '🌧️'],
   [svpKw('feu$|fire$'), '🔥'], [svpKw('g[âa]teau|anniversaire|cake|birthday'), '🎂'], [svpKw('cadeau|gift|present$'), '🎁'], [svpKw('chante|chanson|musique|sing|song|music'), '🎵'], [svpKw('ami$|amie$|amis$|amies$|amiti[ée]|friend'), '🤝'],
   [svpKw('maison|home$|house'), '🏠'], [svpKw('arbre|baobab|tree$'), '🌳'], [svpKw('papillon|butterfl'), '🦋'], [svpKw('oiseau|bird'), '🐦'], [svpKw('content|heureu|sourire|happy|smile'), '😊'], [svpKw('triste|pleure|sad$|cries$'), '😢'], [svpKw('peur|scared|afraid'), '😨']];
-const svdOn = k => { const v = (skv?.bd || {})[k]; if (k === 'bulle' && skv?.subs?.st === 'mot' && skv.subs.on !== false) return v === true; return v !== false; }; // avec les sous-titres « mot à mot », pas de bulles en double (sauf si on les recoche)
+const svdOn = k => { const v = (skv?.bd || {})[k]; if (k === 'bulle' && (skv?.subs?.st === 'mot' || skv?.subs?.st === 'serie') && skv.subs.on !== false) return v === true; return v !== false; }; // avec les sous-titres « mot à mot », pas de bulles en double (sauf si on les recoche)
 // ---------- événements de la vidéo (calculés une fois par état : bulles, onomatopées, émojis)
 let SVD_C = { key: '', E: [] };
 function svdWordAt(re, a, b) { for (const g of skv.subs?.segs || []) for (const w of g.w || []) if (w.s >= a - 0.05 && w.s < b && re.test(w.t)) return w; return null; }
@@ -20267,17 +20267,17 @@ function svyTalk(T, A, dt) { // A[t] = activité ; renvoie la fenêtre où la pe
   segs = segs.reduce((R, s) => { const l = R[R.length - 1]; if (l && s[0] - l[1] < 0.45) l[1] = s[1]; else R.push(s); return R; }, []).filter(s => s[1] - s[0] >= 0.3); if (!segs.length) return null;
   return { t0: segs[0][0], t1: segs[segs.length - 1][1], segs }; }
 async function svyAnalyze(v, cb, motion, pos) { const TX = { g: 0.2, m: 0.5, d: 0.8 }[pos] ?? null; /* c179 : jusqu'à 4 visages ; « (gauche/milieu/droite) » = la bouche de cette personne */ const FPS = 10, len = Math.min(v.duration || 0, 60), n = Math.max(3, Math.floor(len * FPS)), c = document.createElement('canvas'), sc = Math.min(1, 320 / Math.max(v.videoWidth, v.videoHeight)); c.width = Math.max(8, Math.round(v.videoWidth * sc)); c.height = Math.max(8, Math.round(v.videoHeight * sc)); const x = c.getContext('2d', { willReadFrequently: true });
-  const MF = motion ? null : window.svyMouthFn, FL = motion || MF ? null : await svyLandmarker().catch(() => null), T = [], F = [[], [], [], []], X = [0, 0, 0, 0], M = [], FP = []; let prev = null, how = MF || FL ? 'visage' : 'mouvement', faces = 0;
+  const MF = motion ? null : window.svyMouthFn, FL = motion || MF ? null : await svyLandmarker().catch(() => null), T = [], F = [[], [], [], []], X = [0, 0, 0, 0], Y = [0.35, 0.35, 0.35, 0.35], M = [], FP = [], QX = [], QY = []; let prev = null, how = MF || FL ? 'visage' : 'mouvement', faces = 0;
   for (let k = 0; k < n; k++) { const t = k / FPS; await svSeek(v, t); x.drawImage(v, 0, 0, c.width, c.height); T.push(t);
-    if (how === 'visage') { let R = []; try { if (MF) R = MF(c, t) || []; else { const r = FL.detect(c); R = (r.faceBlendshapes || []).map((b, j) => ({ jaw: (b.categories.find(q => q.categoryName === 'jawOpen')?.score || 0) + 0.5 * (b.categories.find(q => q.categoryName === 'mouthFunnel')?.score || 0), x: (r.faceLandmarks?.[j] || []).reduce((a, p) => a + p.x, 0) / Math.max(1, r.faceLandmarks?.[j]?.length || 1) })); } } catch (e) {}
-      R.sort((a, b) => a.x - b.x); faces = Math.max(faces, R.length); [0, 1, 2, 3].forEach(j => { F[j].push(R[j]?.jaw ?? NaN); if (R[j]) X[j] = R[j].x; }); if (TX != null) { const q = R.reduce((b, r) => !b || Math.abs(r.x - TX) < Math.abs(b.x - TX) ? r : b, null); FP.push(q?.jaw ?? NaN); } }
+    if (how === 'visage') { let R = []; try { if (MF) R = MF(c, t) || []; else { const r = FL.detect(c); R = (r.faceBlendshapes || []).map((b, j) => ({ jaw: (b.categories.find(q => q.categoryName === 'jawOpen')?.score || 0) + 0.5 * (b.categories.find(q => q.categoryName === 'mouthFunnel')?.score || 0), x: (r.faceLandmarks?.[j] || []).reduce((a, p) => a + p.x, 0) / Math.max(1, r.faceLandmarks?.[j]?.length || 1), y: (r.faceLandmarks?.[j] || []).reduce((a, p) => a + p.y, 0) / Math.max(1, r.faceLandmarks?.[j]?.length || 1) })); } } catch (e) {}
+      R.sort((a, b) => a.x - b.x); faces = Math.max(faces, R.length); [0, 1, 2, 3].forEach(j => { F[j].push(R[j]?.jaw ?? NaN); if (R[j]) { X[j] = R[j].x; if (R[j].y != null) Y[j] = R[j].y; } }); if (TX != null) { const q = R.reduce((b, r) => !b || Math.abs(r.x - TX) < Math.abs(b.x - TX) ? r : b, null); FP.push(q?.jaw ?? NaN); if (q) { QX.push(q.x); if (q.y != null) QY.push(q.y); } } }
     else { const d = x.getImageData(Math.round(c.width * 0.25), Math.round(c.height * 0.15), Math.round(c.width * 0.5), Math.round(c.height * 0.45)).data; let s = 0; if (prev) for (let i = 0; i < d.length; i += 16) s += Math.abs(d[i] - prev[i]) + Math.abs(d[i + 1] - prev[i + 1]); M.push(prev ? s / (d.length / 16) : 0); prev = d; }
     if (cb && k % 5 === 0) cb((k + 1) / n); if (k % 8 === 0) await new Promise(r => setTimeout(r, 0)); }
   if (how === 'visage' && !faces) return svyAnalyze(v, cb, true, pos);
-  let A, fx = 0.5; if (how === 'visage') { const act = J => J.map((q, i) => { const a = J[i - 1], b = J[i + 1], d1 = isNaN(q) || isNaN(a) ? 0 : Math.abs(q - a), d2 = isNaN(q) || isNaN(b) ? 0 : Math.abs(b - q); return Math.max(d1, d2); }); // changement d'ouverture de la bouche d'une image à l'autre
-    if (TX != null && faces > 1) { A = act(FP); fx = TX; } else { const AA = F.slice(0, Math.max(1, Math.min(4, faces))).map(act), S = AA.map(a => a.reduce((p, q) => p + q, 0)), b = S.indexOf(Math.max(...S)); A = AA[b]; fx = X[b]; } }
+  let A, fx = 0.5, fy = 0.35; const med = a => { const b = [...a].sort((p, q) => p - q); return b[b.length >> 1]; }; if (how === 'visage') { const act = J => J.map((q, i) => { const a = J[i - 1], b = J[i + 1], d1 = isNaN(q) || isNaN(a) ? 0 : Math.abs(q - a), d2 = isNaN(q) || isNaN(b) ? 0 : Math.abs(b - q); return Math.max(d1, d2); }); // changement d'ouverture de la bouche d'une image à l'autre
+    if (TX != null && faces > 1) { A = act(FP); fx = QX.length ? med(QX) : TX; if (QY.length) fy = med(QY); } else { const AA = F.slice(0, Math.max(1, Math.min(4, faces))).map(act), S = AA.map(a => a.reduce((p, q) => p + q, 0)), b = S.indexOf(Math.max(...S)); A = AA[b]; fx = X[b]; fy = Y[b]; } }
   else A = M.map((_, i) => M.slice(Math.max(0, i - 1), i + 2).reduce((a, b) => a + b, 0) / 3);
-  const w = svyTalk(T, A, 1 / FPS); return w ? { ...w, how, faces, x: fx, len } : { t0: 0.2, t1: Math.max(0.6, len - 0.2), segs: [], how: 'aucun', faces, x: fx, len }; }
+  const w = svyTalk(T, A, 1 / FPS); return w ? { ...w, how, faces, x: fx, y: fy, len } : { t0: 0.2, t1: Math.max(0.6, len - 0.2), segs: [], how: 'aucun', faces, x: fx, y: fy, len }; }
 
 // ---------- calage d'une scène : la voix commence quand la bouche s'ouvre et finit quand elle se ferme
 function svySyncScene(i) { const s = skv.scenes[i], A = s?.svy, c = s?.clip; if (!A || !c || !s.vb) return; if (!s.vbRaw || s.vbRawK !== s.vtk) { s.vbRaw = s.vb; s.vbRawK = s.vtk; s.vpRaw = s.vparts; }
@@ -20366,24 +20366,29 @@ async function svwInit(v) {
     const cfg = { codec: P.codec, description: P.desc, codedWidth: P.W, codedHeight: P.H, optimizeForLatency: true };
     if (!(await VideoDecoder.isConfigSupported(cfg)).supported) return null;
     const W = { d, P, cfg, fr: [], i: 0, end: false, err: null, last: -1, cv: document.createElement('canvas') };
-    W.mk = () => { try { W.dec?.close(); } catch (e) {} W.fr.forEach(f => f.close()); W.fr = []; W.end = false; W.err = null; W.dec = new VideoDecoder({ output: f => W.fr.push(f), error: e => W.err = e }); W.dec.configure(cfg); };
+    W.mk = () => { try { W.dec?.close(); } catch (e) {} W.fr.forEach(f => f.close()); W.fr = []; W.end = false; W.err = null; W.out = performance.now(); W.dec = new VideoDecoder({ output: f => { W.out = performance.now(); W.fr.push(f); svwTrim(W); }, error: e => W.err = e }); W.dec.configure(W.soft ? { ...cfg, hardwareAcceleration: 'prefer-software' } : cfg); };
     return v._wd = W; } catch (e) { return null; }
 }
+function svwTrim(W) { /* c181 : on ferme tout de suite les images déjà dépassées : une seule reste en attente (sinon la carte graphique se bloque) */ const lim = W.us ?? -1; W.fr.sort((a, b) => a.timestamp - b.timestamp); while (W.fr.length > 1 && W.fr[1].timestamp <= lim) W.fr.shift().close(); svwOpenMax = Math.max(svwOpenMax, W.fr.length); }
+let svwOpenMax = 0;
+function svwStall(v, W) { /* le décodeur ne répond plus : 1re fois → on réessaie en décodage logiciel ; 2e fois → ancienne méthode pour ce clip */ try { W.dec?.close(); } catch (e) {} W.fr.forEach(f => f.close()); W.fr = []; W.dec = null; W.last = -1; if (!W.soft) { W.soft = true; console.warn('svw: décodeur bloqué, passage en décodage logiciel'); } else { console.warn('svw: décodeur bloqué, ancienne méthode'); v._wd = null; } return false; }
 function svwFree(v) { const W = v?._wd; if (!W) return; try { W.dec?.close(); } catch (e) {} W.fr.forEach(f => f.close()); W.fr = []; W.dec = null; W.last = -1; }
 async function svwFrame(v, t) { /* donne la vraie image du clip à l'instant t (secondes) dans v._wc */
   const W = await svwInit(v); if (!W) return false; const S = W.P.S, us = Math.round(t * 1e6), tol = 2000, maxTs = () => W.fr.length ? W.fr[W.fr.length - 1].timestamp : -1;
   let want = 0; for (let k = 0; k < S.length; k++) if (S[k].pts <= us + tol && S[k].pts >= S[want].pts) want = k;
   const far = W.dec && W.i < want && S.slice(W.i, want + 1).some(s => s.key) && want - W.i > 90;
   if (!W.dec || W.err || us + tol < W.last || far) { let k = want; while (k > 0 && !S[k].key) k--; W.mk(); W.i = k; }
-  const t0 = performance.now();
+  const t0 = performance.now(); W.us = us + tol; W.out = Math.max(W.out || 0, t0); svwTrim(W);
   while (!(maxTs() > us + tol) && !W.end) {
-    if (W.err) return false; if (performance.now() - t0 > 15000) return false;
-    if (W.i < S.length) { const s = S[W.i++]; W.dec.decode(new EncodedVideoChunk({ type: s.key ? 'key' : 'delta', timestamp: s.pts, data: W.d.subarray(s.o, s.o + s.n) })); if (W.dec.decodeQueueSize > 3 || W.i % 8 === 0) await new Promise(r => setTimeout(r, 0)); }
-    else { await W.dec.flush().catch(e => W.err = e); W.end = true; }
+    if (W.err || performance.now() - t0 > 15000 || performance.now() - W.out > 3000) return svwStall(v, W);
+    if (W.i < S.length) { if (W.dec.decodeQueueSize > 1) { await new Promise(r => setTimeout(r, 4)); continue; } const s = S[W.i++]; W.dec.decode(new EncodedVideoChunk({ type: s.key ? 'key' : 'delta', timestamp: s.pts, data: W.d.subarray(s.o, s.o + s.n) })); if (W.i % 4 === 0) await new Promise(r => setTimeout(r, 0)); }
+    else { const ok = await Promise.race([W.dec.flush().then(() => true, e => { W.err = e; return false; }), new Promise(r => setTimeout(() => r(false), 4000))]); if (!ok) return svwStall(v, W); W.end = true; }
   }
-  W.fr.sort((a, b) => a.timestamp - b.timestamp); let pick = -1; W.fr.forEach((f, k) => { if (f.timestamp <= us + tol) pick = k; }); if (pick < 0) pick = 0; const f = W.fr[pick]; if (!f) return false;
+  W.fr.sort((a, b) => a.timestamp - b.timestamp); let pick = -1; W.fr.forEach((f, k) => { if (f.timestamp <= us + tol) pick = k; });
+  if (pick < 0 && W.last >= 0 && W.last <= us + tol) { v._wc = W.cv; v._wt = t; return true; } /* c181 : même image que la fois d'avant (déjà dessinée, déjà rendue à la carte graphique) */
+  if (pick < 0) pick = 0; const f = W.fr[pick]; if (!f) return false;
   const c = W.cv, k = Math.min(1, 1280 / Math.max(f.displayWidth, f.displayHeight)), w = Math.round(f.displayWidth * k), h = Math.round(f.displayHeight * k); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
-  c.getContext('2d').drawImage(f, 0, 0, w, h); W.last = f.timestamp; W.fr.splice(0, pick).forEach(x => x.close()); v._wc = c; v._wt = t; return true;
+  c.getContext('2d').drawImage(f, 0, 0, w, h); W.last = f.timestamp; W.fr.splice(0, pick + 1).forEach(x => x.close()); v._wc = c; v._wt = t; return true;
 }
 function svSeekSure(v, t) { t = Math.max(0, Math.min(t, (v.duration || 1) - 0.04)); if (Math.abs(v.currentTime - t) < 0.015 && v.readyState >= 2 && !v.seeking) return Promise.resolve();
   return new Promise(res => { let ok = false; const h = () => { if (ok) return; ok = true; v.removeEventListener('seeked', h); res(); }; v.addEventListener('seeked', h); v.currentTime = t; setTimeout(h, 10000); }); }
@@ -20394,6 +20399,13 @@ async function svwSeek(v, t) { v._wc = null; svwUsed.add(v); if (await svwFrame(
 let svwLast = 0, svwUsed = new Set(), svwTo = 0;
 function svwStop() { svwOn = false; Object.values(svVids).forEach(v => { v._wc = null; svwFree(v); }); }
 (() => { const f0 = svVF; svVF = function (v) { if (svwOn && v?._wc && performance.now() - svwLast < 3000) return v._wc; return f0.apply(this, arguments); }; })();
+// ---------- c181 : libérer la mémoire des clips des montages précédents (téléphone moins chargé)
+// Les clips d'un ancien montage « Clips IA » qui ne sont plus dans le projet sont fermés et rendus au téléphone.
+function svyFreeOld() { const keep = new Set((skv?.scenes || []).map(s => s.clip?.id).filter(Boolean)); let n = 0;
+  Object.keys(svVids || {}).forEach(id => { const v = svVids[id]; if (keep.has(id) || !v?._svy) return; try { svwFree(v); v.pause(); v.removeAttribute('src'); v.load(); } catch (e) {} try { if (v._url) URL.revokeObjectURL(v._url); } catch (e) {} delete svVids[id]; n++; }); return n; }
+(() => { const v0 = svVideoEl; svVideoEl = async function (url) { const v = await v0.apply(this, arguments); if (svyLoading && v) { v._svy = 1; v._url = url; } return v; }; })();
+let svyLoading = false;
+(() => { const g0 = svyGo; svyGo = async function () { svyFreeOld(); svyLoading = true; try { return await g0.apply(this, arguments); } finally { svyLoading = false; svyFreeOld(); } }; })();
 
 // ===================== 🎭 UNE VRAIE VOIX DIFFÉRENTE POUR CHAQUE PERSONNAGE (dialogues, podcast, micro-trottoir) (c173) =====================
 // Avant : en français, une seule voix (rendue plus grave ou plus aiguë) → l'animateur et un passant pouvaient avoir la même voix.
@@ -20743,19 +20755,31 @@ async function svjLogo(f) { if (!f) return; try { const im = new Image(); im.src
 const svzGet = () => { try { return JSON.parse(localStorage.getItem('sp_serie') || 'null') || {}; } catch (e) { return {}; } };
 const svzPut = S => { try { localStorage.setItem('sp_serie', JSON.stringify(S)); } catch (e) {} };
 const SVZ_POS = { g: 'gauche', m: 'milieu', d: 'droite' }, SVZ_POSEN = { g: 'LEFT', m: 'MIDDLE', d: 'RIGHT' };
+// c181 : genres (style d'image, façon d'écrire, couleur du titre, musique, couleur de l'image)
+const SVZ_GEN = {
+  famille: { n: '🏠 Famille', mood: 'realistic, warm natural light', w: 'chaleureux et positif, un petit conseil utile, une touche d’humour', col: '#F59E0B', flt: '' },
+  comedie: { n: '😂 Comédie', mood: 'bright, colorful, natural light', w: 'drôle, quiproquos, réactions exagérées, une chute amusante à la fin de chaque partie', col: '#EC4899', flt: 'vif' },
+  suspense: { n: '⏱️ Suspense', mood: 'cinematic, tense, cold contrasty light', w: 'répliques très courtes et tendues, une course contre la montre, chaque partie finit par une révélation ou une question', col: '#EF4444', flt: 'froid', clock: 1 },
+  policier: { n: '🕵️ Policier', mood: 'cinematic, moody evening blue light', w: 'une enquête : indices, un suspect, des questions directes, la vérité à la fin', col: '#3B82F6', flt: 'froid' },
+  romance: { n: '💞 Romance', mood: 'soft warm golden light', w: 'tendre et sincère, des regards, un petit malentendu qui se règle', col: '#F472B6', flt: 'doux' },
+  drame: { n: '🎭 Drame', mood: 'cinematic, soft contrast, muted colors', w: 'émotion forte, un conflit, un choix difficile, une fin qui donne envie de voir la suite', col: '#A78BFA', flt: 'doux' } };
+const svzG = S => SVZ_GEN[S?.genre] || SVZ_GEN.famille;
+// c181 : un épisode est fabriqué en PARTIES de 4 ou 5 clips (moins lourd pour le téléphone ; 2 publications au lieu d'une)
+function svzParts(n) { if (n <= 5) return [[0, n]]; const k = Math.ceil(n / 5), b = Math.floor(n / k), x = n % k, P = []; let a = 0; for (let i = 0; i < k; i++) { const l = b + (i < x ? 1 : 0); P.push([a, a + l]); a += l; } return P; }
 SVU_MOD.push(['serie', '🎬', 'Série / épisode (clips IA, plusieurs personnes)']);
 (() => { const m0 = svuModel; svuModel = function (k) { if (k === 'serie') return svzOpen(); return m0.apply(this, arguments); }; })();
 // personnages : une ligne = « Nom | femme | description | gauche »
 function svzChars(S) { return String(S.chars || '').split('\n').map(l => l.split('|').map(x => x.trim())).filter(a => a[0]).slice(0, 5).map(([n, g, d, p], i) => ({ n, g: /^(h|m)/i.test(g || '') ? 'homme' : /^(f|w)/i.test(g || '') ? 'femme' : (typeof svoTyOf === 'function' ? svoTyOf(n, i) : 'femme'), d: d || '', p: { gauche: 'g', left: 'g', milieu: 'm', centre: 'm', middle: 'm', center: 'm', droite: 'd', right: 'd' }[(p || '').toLowerCase()] || ['g', 'd', 'm', 'g', 'd'][i] })); }
-function svzRefPrompt(S) { const C = svzChars(S); return `Photorealistic vertical 9:16 image, ${S.style || 'cinematic, natural light'}. Setting: ${S.place || 'a bright living room in Kinshasa'}. ${C.length} people together, ${S.pose || 'sitting side by side'}, all faces clearly visible, front or three-quarter view: ${C.map(c => `on the ${SVZ_POSEN[c.p]}: ${c.n}, ${c.g === 'homme' ? 'a man' : 'a woman'}, ${c.d}`).join('; ')}. Natural expressions, mouths closed. No text, no captions, no watermark.`; }
-function svzEpPrompt(S, k) { const C = svzChars(S), E = S.eps?.[k] || {}, N = Math.min(SVS_MAX, 10);
-  return `${vget('ttslang', 'fr') === 'en' ? 'Dialogue language: simple English.' : 'Langue des répliques : français simple et naturel (phrases courtes).'}\nJe tourne l'épisode ${k + 1} de la série « ${S.name || 'Ma série'} » avec des clips vidéo IA (un clip par réplique, 4 à 8 secondes).\nPersonnages (toujours les mêmes, même place) :\n${C.map(c => `- ${c.n} (${SVZ_POS[c.p]}) : ${c.g}, ${c.d}`).join('\n')}\nDécor : ${S.place || 'un salon lumineux à Kinshasa'}. Style : ${S.style || 'réaliste, lumière naturelle'}.\nIdée de l'épisode : ${E.idea || '(propose une petite histoire utile et positive)'}\n${E.prev ? 'Épisode précédent : ' + E.prev + '\n' : ''}Règles : ${N} répliques au maximum ; chaque réplique = 6 à 16 mots (une seule personne parle) ; tu peux mettre 1 ou 2 plans sans parole ; pas de vraie personne, pas de fausse promesse, pas de faux avis de client.\nRéponds EXACTEMENT ainsi, rien d'autre :\nREPLIQUE 1 : (plan) (si c'est un plan large sans parole)\nCLIP 1 : (prompt vidéo en anglais pour ce plan)\nREPLIQUE 2 : Nom (gauche|milieu|droite) : texte de la réplique\nCLIP 2 : (prompt vidéo en anglais : vertical 9:16, même décor et mêmes personnes décrites comme ci-dessus ; « The [description] on the LEFT/MIDDLE/RIGHT says in French: "[la réplique exacte]" with natural lip movements ; the others listen silently, lips closed » ; static camera ; IMPORTANT: no captions, no subtitles, no on-screen text, no music)\n… (jusqu'à ${N})`; }
+function svzRefPrompt(S) { const C = svzChars(S); return `Photorealistic vertical 9:16 image, ${S.style || svzG(S).mood}. Setting: ${S.place || 'a bright living room in Kinshasa'}. ${C.length} people together, ${S.pose || 'sitting side by side'}, all faces clearly visible, front or three-quarter view: ${C.map(c => `on the ${SVZ_POSEN[c.p]}: ${c.n}, ${c.g === 'homme' ? 'a man' : 'a woman'}, ${c.d}`).join('; ')}. Natural expressions, mouths closed. No text, no captions, no watermark.`; }
+function svzEpPrompt(S, k) { const C = svzChars(S), E = S.eps?.[k] || {}, N = 12, G = svzG(S);
+  return `${vget('ttslang', 'fr') === 'en' ? 'Dialogue language: simple English.' : 'Langue des répliques : français simple et naturel (phrases courtes).'}\nJe tourne l'épisode ${k + 1} de la série « ${S.name || 'Ma série'} » (genre : ${G.n.replace(/^\S+\s/, '')}) avec des clips vidéo IA (un clip par réplique, 4 à 8 secondes).\nTon de l'écriture : ${G.w}.\nPersonnages (toujours les mêmes, même place) :\n${C.map(c => `- ${c.n} (${SVZ_POS[c.p]}) : ${c.g}, ${c.d}`).join('\n')}\nDécor : ${S.place || 'un salon lumineux à Kinshasa'}. Style : ${S.style || 'réaliste, lumière naturelle'}.\nIdée de l'épisode : ${E.idea || '(propose une petite histoire utile et positive)'}\n${E.prev ? 'Épisode précédent : ' + E.prev + '\n' : ''}Règles : 8 répliques (${N} au maximum) ; chaque réplique = 6 à 16 mots (une seule personne parle) ; tu peux mettre 1 ou 2 plans sans parole ; l'épisode sera coupé en parties de 4 clips : la 4e et la 8e réplique finissent sur une petite question ou un suspense ; personnages inventés seulement (pas de vraie personne, pas de personnage, de titre ou d'acteur de film ou de série connus) ; pas de fausse promesse, pas de faux avis de client.\nRéponds EXACTEMENT ainsi, rien d'autre :\nREPLIQUE 1 : (plan) (si c'est un plan large sans parole)\nCLIP 1 : (prompt vidéo en anglais pour ce plan)\nREPLIQUE 2 : Nom (gauche|milieu|droite) : texte de la réplique\nCLIP 2 : (prompt vidéo en anglais : vertical 9:16, même décor et mêmes personnes décrites comme ci-dessus ; « The [description] on the LEFT/MIDDLE/RIGHT says in French: "[la réplique exacte]" with natural lip movements ; the others listen silently, lips closed » ; static camera ; IMPORTANT: no captions, no subtitles, no on-screen text, no music)\n… (jusqu'à ${N})`; }
 function svzParse(txt) { const R = {}; String(txt || '').replace(/\r/g, '').split('\n').forEach(l => { const m = l.trim().replace(/^\*+|\*+$/g, '').match(/^\**\s*(REPLIQUE|RÉPLIQUE|LINE|CLIP)\s*(\d+)\s*\**\s*[:：]\s*\**\s*(.*)$/i); if (!m) return; (R[+m[2]] ||= {})[/clip/i.test(m[1]) ? 'clip' : 'line'] = m[3].trim(); });
   return Object.keys(R).map(Number).sort((a, b) => a - b).filter(n => R[n].line).map(n => ({ line: /^\(?\s*plan/i.test(R[n].line) ? '(plan)' : R[n].line.replace(/^[«"“]\s*|\s*[»"”]$/g, ''), clip: R[n].clip || '' })).slice(0, SVS_MAX); }
 function svzRead() { const S = svzGet(); ['name', 'style', 'place', 'pose', 'chars'].forEach(k => { const e = $('svz-' + k); if (e) S[k] = e.value.trim(); }); svzPut(S); return S; }
 function svzOpen() { const S = svzGet(), E = S.eps || [], f = (id, lab, v, ph, rows) => `<div class="fg"><label>${lab}</label>${rows ? `<textarea id="svz-${id}" rows="${rows}" placeholder="${esc(ph)}">${esc(v || '')}</textarea>` : `<input id="svz-${id}" value="${esc(v || '')}" placeholder="${esc(ph)}">`}</div>`;
   openM(`<h3>🎬 Série / épisodes</h3><small class="mt">Plusieurs personnes au même endroit qui se parlent : un clip IA par réplique, seule la personne qui parle bouge les lèvres. L'appli met la voix de chacun sur SA bouche (place gauche / milieu / droite).</small>
-  ${f('name', 'Nom de la série', S.name, 'ex. La famille Budget')}${f('place', 'Le décor', S.place, 'ex. un salon lumineux à Kinshasa, canapé beige, plantes')}${f('pose', 'Comment ils sont', S.pose, 'ex. assis côte à côte sur le canapé / debout au marché')}${f('style', 'Style', S.style, 'ex. réaliste, lumière naturelle')}
+  ${f('name', 'Nom de la série', S.name, 'ex. La famille Budget')}${f('place', 'Le décor', S.place, 'ex. un salon lumineux à Kinshasa, canapé beige, plantes')}${f('pose', 'Comment ils sont', S.pose, 'ex. assis côte à côte sur le canapé / debout au marché')}${f('style', 'Style', S.style, 'ex. ' + svzG(S).mood)}
+  <p class="mt" style="font-weight:700;margin:8px 0 4px">Genre</p><div class="afchips">${Object.entries(SVZ_GEN).map(([k, g]) => `<button type="button" class="${(S.genre || 'famille') === k ? 'on' : ''}" onclick="const S=svzRead();S.genre='${k}';svzPut(S);svzOpen()">${g.n}</button>`).join('')}</div>
   ${f('chars', 'Personnages (un par ligne : Nom | femme ou homme | description et habits | gauche, milieu ou droite)', S.chars, 'Awa | femme | 28 ans, tresses courtes, robe en pagne jaune | gauche\nNadia | femme | 30 ans, cheveux afro, chemisier bleu clair | milieu\nPaul | homme | 35 ans, chemise verte | droite', 4)}
   <button class="soft" style="width:100%" onclick="gamCopy(svzRefPrompt(svzRead()))">📋 Prompt de l'image de référence (tous ensemble)</button>
   <small class="mt" style="display:block;margin:4px 0 8px">Créez cette image une fois, puis utilisez-la dans l'onglet « Image » du générateur vidéo pour TOUS les clips : les visages et les habits restent les mêmes.</small>
@@ -20766,19 +20790,119 @@ function svzEp(k) { const S = svzGet(), E = S.eps?.[k]; if (!E) return; const R 
   <button class="soft" style="width:100%" onclick="const S=svzGet();S.eps[${k}].idea=$('svz-idea').value.trim();S.eps[${k}].prev=${k} ? (S.eps[${k - 1}]?.idea||'') : '';svzPut(S);gamCopy(svzEpPrompt(S,${k}))">📋 Copier le prompt de l'épisode (ChatGPT)</button>
   <div class="fg"><textarea id="svz-rep" rows="6" placeholder="Collez ici la réponse de ChatGPT (REPLIQUE 1 : … CLIP 1 : …)">${esc(E.rep || '')}</textarea></div>
   <button class="soft" style="width:100%" onclick="const S=svzGet();S.eps[${k}].idea=$('svz-idea').value.trim();S.eps[${k}].rep=$('svz-rep').value;svzPut(S);svzEp(${k})">✅ Lire la réponse</button>
-  ${R ? (R.length ? `<p class="mt" style="margin:8px 0 4px">✅ ${R.length} clip(s) à créer, dans cet ordre :</p>${R.map((r, i) => `<div style="font-size:13px;margin:4px 0;padding:6px;border-radius:8px;background:rgba(127,127,127,.08)"><b>${i + 1}.</b> ${esc(r.line)}${r.clip ? ` <button class="soft" style="padding:2px 8px" onclick="gamCopy(svzParse(svzGet().eps[${k}].rep)[${i}].clip)">📋 prompt du clip ${i + 1}</button>` : ''}</div>`).join('')}
-    <button class="pill" style="width:100%;margin-top:8px;background:#2563EB" onclick="svzToClips(${k})">🎞️ J'ai mes ${R.length} clips : ouvrir « Clips IA » avec ce texte</button>` : '<p class="mt">⚠️ Je ne trouve pas de « REPLIQUE 1 : … ».</p>') : ''}
+  ${R ? (R.length ? svzPartsHtml(k, R, E) : '<p class="mt">⚠️ Je ne trouve pas de « REPLIQUE 1 : … ».</p>') : ''}
   <button class="soft" style="width:100%;margin-top:8px" onclick="svzOpen()">⬅️ La série</button>`); }
-function svzToClips(k) { const S = svzGet(), R = svzParse(S.eps?.[k]?.rep), C = svzChars(S); if (!R.length) return; const ty = {}; C.forEach(c => ty[c.n] = S.ty?.[c.n] || c.g);
-  svyD = { txt: R.map(r => r.line).join('\n'), ty, files: [] }; AI.svzEp = { k, name: S.name || 'Serie' }; closeM(); svyOpen(); }
+function svzPartsHtml(k, R, E) { const P = svzParts(R.length), pp = E.pp || {};
+  return `<p class="mt" style="margin:8px 0 4px">✅ ${R.length} clip(s) à créer, dans cet ordre${P.length > 1 ? ` · en <b>${P.length} parties</b> (moins lourd pour le téléphone, ${P.length} publications)` : ''} :</p>` + P.map(([a, b], p) => `<div style="margin:6px 0;padding:8px;border-radius:10px;border:1.5px solid ${pp[p] ? '#10B981' : 'rgba(127,127,127,.25)'}">${P.length > 1 ? `<p class="mt" style="font-weight:700;margin:0 0 4px">Partie ${p + 1} · clips ${a + 1} à ${b}${pp[p] ? ' · ✅ faite' : ' · ⏳ à faire'}</p>` : ''}${R.slice(a, b).map((r, j) => `<div style="font-size:13px;margin:4px 0;padding:6px;border-radius:8px;background:rgba(127,127,127,.08)"><b>${a + j + 1}.</b> ${esc(r.line)}${r.clip ? ` <button class="soft" style="padding:2px 8px" onclick="gamCopy(svzParse(svzGet().eps[${k}].rep)[${a + j}].clip)">📋 prompt du clip ${a + j + 1}</button>` : ''}</div>`).join('')}
+    <button class="pill" style="width:100%;margin-top:6px;background:#2563EB" onclick="svzToClips(${k},${p})">🎞️ ${P.length > 1 ? `J'ai les clips ${a + 1} à ${b} : faire la partie ${p + 1}` : `J'ai mes ${R.length} clips : ouvrir « Clips IA » avec ce texte`}</button></div>`).join('')
+    + (P.length > 1 ? `<button class="soft" style="width:100%;margin-top:6px" onclick="svzJoinPick(${k})">🧩 Recoller les parties déjà téléchargées (un seul épisode)</button><small class="mt" style="display:block">Fabriquez et téléchargez chaque partie, puis recollez-les ici si vous voulez aussi l'épisode entier (sans tout refabriquer).</small>` : ''); }
+function svzToClips(k, p = 0) { const S = svzGet(), R = svzParse(S.eps?.[k]?.rep), C = svzChars(S); if (!R.length) return; const ty = {}; C.forEach(c => ty[c.n] = S.ty?.[c.n] || c.g); const P = svzParts(R.length), [a, b] = P[p] || P[0];
+  svyD = { txt: R.slice(a, b).map(r => r.line).join('\n'), ty, files: [] }; AI.svzEp = { k, name: S.name || 'Serie', p: P[p] ? p : 0, np: P.length, g: S.genre || 'famille' }; closeM(); svyOpen(); }
 // après le montage d'un épisode : mêmes voix que les autres épisodes + nom du fichier
 (() => { const g0 = svyGo; svyGo = async function () { const E = AI.svzEp; if (!E) return g0.apply(this, arguments); const S = svzGet(), s0 = svsGenAll;
-  svsGenAll = async function () { svsGenAll = s0; try { if (S.vox) { skv.vox = { ...(skv.vox || {}), ...JSON.parse(JSON.stringify(S.vox)) }; Object.assign((skv.cast ||= {}), S.ty || {}); } skv.svz = { k: E.k, name: E.name }; } catch (e) {} return s0.apply(this, arguments); };
+  svsGenAll = async function () { svsGenAll = s0; try { if (S.vox) { skv.vox = { ...(skv.vox || {}), ...JSON.parse(JSON.stringify(S.vox)) }; Object.assign((skv.cast ||= {}), S.ty || {}); } skv.svz = { k: E.k, name: E.name, p: E.p || 0, np: E.np || 1, g: E.g || 'famille' }; } catch (e) {} return s0.apply(this, arguments); };
   try { await g0.apply(this, arguments); } finally { svsGenAll = s0; AI.svzEp = null; }
-  try { if (skv.svz) { const nm = `${svjSlug(E.name)}_E${String(E.k + 1).padStart(2, '0')}`; if (sk?.doc) sk.doc.name = nm; const S2 = svzGet(); if (S2.eps?.[E.k]) { S2.eps[E.k].done = 1; svzPut(S2); } svForm(); } } catch (e) {} }; })();
+  try { if (skv.svz) { const nm = `${svjSlug(E.name)}_E${String(E.k + 1).padStart(2, '0')}${(E.np || 1) > 1 ? '_P' + ((E.p || 0) + 1) : ''}`; if (sk?.doc) sk.doc.name = nm; const S2 = svzGet(), e2 = S2.eps?.[E.k]; if (e2) { (e2.pp ||= {})[E.p || 0] = 1; if (Object.keys(e2.pp).length >= (E.np || 1)) e2.done = 1; svzPut(S2); } await svzLook(); svForm(); } } catch (e) { console.warn('serie', e); } }; })();
 // garder les voix choisies pour toute la série (bouton dans le cadre des voix quand le projet est un épisode)
 function svzKeepVoices() { const S = svzGet(); S.vox = JSON.parse(JSON.stringify(skv.vox || {})); Object.values(S.vox).forEach(v => { delete v.mine; delete v.tried; }); S.ty = { ...(skv.cast || {}) }; svzPut(S); toast('✅ Ces voix seront utilisées dans tous les épisodes de « ' + (S.name || 'la série') + ' ».'); }
 (() => { const b0 = svcBox; svcBox = function () { const h = b0.apply(this, arguments); if (!skv?.svz || !h.includes('id="svc-box"')) return h; return h.replace('<h3 class="cvh">🎭 Les voix des personnages</h3>', `<h3 class="cvh">🎭 Les voix des personnages</h3><button type="button" class="soft" style="width:100%;margin:6px 0" onclick="svzKeepVoices()">💾 Garder ces voix pour toute la série « ${esc(skv.svz.name)} »</button>`); }; })();
+
+// ===================== c181 : RENDU « SÉRIE » =====================
+// gros plan doux sur celui qui parle, titre au début, « À suivre… » à la fin, sous-titres calmes, musique douce du genre,
+// compte à rebours pour le suspense. Réglable dans le cadre des voix (🎬 Rendu série).
+const svzR = () => skv?.svz ? (skv.svzR ||= { cam: 1, card: 1, mus: 1, sub: 1 }) : null;
+SUB_ST.serie = '🎬 Série (calme)';
+async function svzLook() { const R = svzR(); if (!R) return; const G = SVZ_GEN[skv.svz.g] || SVZ_GEN.famille;
+  if (R.sub && skv.subs) { skv.subs.st = 'serie'; skv.subs.on = true; }
+  if (skv.flt === undefined && G.flt) skv.flt = G.flt;
+  if (R.mus) { try { skv.musBuf = await svzMusic(skv.svz.g); skv.mus = true; skv.musSvz = 1; } catch (e) { console.warn('musique série', e); } } }
+function svzSetR(k, on) { const R = svzR(); if (!R) return; R[k] = on ? 1 : 0;
+  if (k === 'sub' && skv.subs) skv.subs.st = on ? 'serie' : 'mot';
+  if (k === 'mus') { if (on) { svzMusic(skv.svz.g).then(b => { skv.musBuf = b; skv.mus = true; skv.musSvz = 1; svForm(); }); return; } if (skv.musSvz) { skv.mus = false; skv.musBuf = null; skv.musSvz = 0; } }
+  svForm(); }
+// --- caméra : plan rapproché sur la personne qui parle (on zoome DANS le clip : rien à refaire)
+function svzCam(sc, i, tt) { const R = svzR(); if (!R?.cam || !sc?.clip) return null; const ease = q => q < 0 ? 0 : q > 1 ? 1 : q * q * (3 - 2 * q), d = Math.max(0.5, sc.dur || 1), q = ease(tt / d);
+  const talk = !!(sc.svy && sc.vt);
+  if (!talk) return { z: 1 + 0.04 * q, fx: 0.5, fy: 0.45, tx: 0.5, ty: 0.45 };
+  const A = sc.svy, fx = A.how === 'visage' && A.x != null ? A.x : ({ g: 0.2, m: 0.5, d: 0.8 }[sc.svyPos] ?? 0.5), fy = A.how === 'visage' && A.y ? A.y : 0.34;
+  const j = skv.scenes.slice(0, i).filter(s => s.svy && s.vt).length, close = j % 2 === 0, z = close ? 1.45 + 0.06 * q : 1.16 + 0.14 * q;
+  return { z, fx, fy, tx: 0.5 + (fx - 0.5) * 0.3, ty: 0.36 }; }
+(() => { const s0 = svScene; svScene = function (x, sc, tt, s) { let C = null; try { if (skv?.svz && sc?.clip && sc.doc) C = svzCam(sc, skv.scenes.indexOf(sc), tt || 0); } catch (e) {} if (!C || C.z <= 1.001) return s0.apply(this, arguments);
+  const W = sc.doc.w * s, H = sc.doc.h * s, z = C.z, cl = v => Math.max(0, Math.min(1, v)), px = cl((C.tx - z * C.fx) / (1 - z)), py = cl((C.ty - z * C.fy) / (1 - z));
+  x.save(); x.beginPath(); x.rect(0, 0, W, H); x.clip(); x.translate(px * W, py * H); x.scale(z, z); x.translate(-px * W, -py * H); try { return s0.apply(this, arguments); } finally { x.restore(); } }; })();
+// --- titre, « À suivre… », compte à rebours
+function svzDraw(x, t, W, H) { const Z = skv.svz, R = svzR(), G = SVZ_GEN[Z.g] || SVZ_GEN.famille, T = svTotal(), u = Math.min(W, H) / 100, en = vget('ttslang', 'fr') === 'en', fnt = (w, z) => `${w} ${z}px Poppins, Montserrat, Arial, sans-serif`;
+  x.save(); x.textBaseline = 'middle';
+  if (G.clock && R.card) { const left = Math.max(0, 15 * 60 - Z.k * 97 - (Z.p || 0) * 31 - t), mm = Math.floor(left / 60), ss = Math.floor(left % 60), cs = Math.floor((left % 1) * 100), txt = `00:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
+    x.font = fnt(800, 4.4 * u); const tw = x.measureText(txt).width, bx = W - tw - 7 * u, by = H * 0.075; x.fillStyle = 'rgba(0,0,0,.6)'; vidRR(x, bx - 2.2 * u, by - 3.4 * u, tw + 4.4 * u, 6.8 * u, 1.4 * u); x.fill(); x.fillStyle = cs < 50 ? '#FACC15' : '#FDE68A'; x.textAlign = 'left'; x.fillText(txt, bx, by + 0.2 * u); }
+  if (R.card) { const a = t < 0.35 ? t / 0.35 : t > 2.3 ? Math.max(0, 1 - (t - 2.3) / 0.4) : 1; if (a > 0) { x.globalAlpha = a; const y = H * 0.70, l2 = `${en ? 'Episode' : 'Épisode'} ${Z.k + 1}${(Z.np || 1) > 1 ? ` · ${en ? 'Part' : 'Partie'} ${(Z.p || 0) + 1}/${Z.np}` : ''}`;
+      x.font = fnt(800, 6.2 * u); const w1 = x.measureText(Z.name).width; x.font = fnt(600, 3.6 * u); const w2 = x.measureText(l2).width, bw = Math.min(W * 0.9, Math.max(w1, w2) + 8 * u), dx = (1 - a) * -6 * u;
+      x.fillStyle = 'rgba(0,0,0,.55)'; vidRR(x, 4 * u + dx, y - 7 * u, bw, 14.5 * u, 2 * u); x.fill(); x.fillStyle = G.col; x.fillRect(4 * u + dx, y - 7 * u, 1.2 * u, 14.5 * u);
+      x.textAlign = 'left'; x.fillStyle = '#fff'; x.font = fnt(800, 6.2 * u); x.fillText(Z.name, 8 * u + dx, y - 2 * u, bw - 6 * u); x.font = fnt(600, 3.6 * u); x.fillStyle = 'rgba(255,255,255,.85)'; x.fillText(l2, 8 * u + dx, y + 4.2 * u, bw - 6 * u); x.globalAlpha = 1; } }
+  if (R.card && T > 4) { let vEnd = 0; try { svSegs().forEach(g => { if (g.talk) vEnd = Math.max(vEnd, g.at + Math.min(g.dur, g.buf?.duration ?? g.dur)); }); } catch (e) {} const a = (t - Math.max(T - 1.8, Math.min(T - 0.5, vEnd + 0.1))) / 0.35; /* jamais par-dessus la dernière réplique */ if (a > 0) { const last = (Z.p || 0) >= (Z.np || 1) - 1, big = last ? (en ? 'The end' : 'Fin de l’épisode') : (en ? 'To be continued…' : 'À suivre…'), sm = last ? (en ? `Episode ${Z.k + 2} soon` : `Épisode ${Z.k + 2} bientôt`) : (en ? `Part ${(Z.p || 0) + 2} soon` : `Partie ${(Z.p || 0) + 2} bientôt`);
+      x.globalAlpha = Math.min(1, a) * 0.55; x.fillStyle = '#000'; x.fillRect(0, 0, W, H); x.globalAlpha = Math.min(1, a); x.textAlign = 'center'; x.fillStyle = '#fff'; x.font = fnt(800, 8 * u); x.fillText(big, W / 2, H * 0.46, W * 0.9); x.fillStyle = G.col; x.fillRect(W / 2 - 8 * u, H * 0.46 + 6 * u, 16 * u, 0.8 * u); x.fillStyle = 'rgba(255,255,255,.85)'; x.font = fnt(600, 3.8 * u); x.fillText(sm, W / 2, H * 0.46 + 11 * u, W * 0.9); } }
+  x.restore(); }
+(() => { const f0 = svFrame; svFrame = function (x, t) { const r = f0.apply(this, arguments); try { if (skv?.svz && svzR()) { x.save(); x.setTransform(1, 0, 0, 1, 0, 0); svzDraw(x, t, x.canvas.width, x.canvas.height); x.restore(); } } catch (e) { console.warn('série', e); } return r; }; })();
+// --- sous-titres « série » : petits, en bas, une ou deux lignes calmes
+(() => { const d0 = svDrawSubs; svDrawSubs = function (x, t, W, H) { if (skv?.subs?.st !== 'serie') return d0.apply(this, arguments); const g = svSubAt(t); if (!g) return; const u = Math.min(W, H), txt = String(g.text || (g.w || []).map(w => w.t).join(' ')).trim(); if (!txt) return;
+  let fs = u * 0.047 * (skv.subs.size || 1), L; x.save(); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
+  for (let k = 0; k < 4; k++) { x.font = `600 ${fs}px Poppins, Montserrat, Arial, sans-serif`; L = [[]]; let lw = 0; const sp = x.measureText(' ').width; txt.split(/\s+/).forEach(w => { const ww = x.measureText(w).width; if (lw + ww > W * 0.84 && L[L.length - 1].length) { L.push([]); lw = 0; } L[L.length - 1].push(w); lw += ww + sp; }); if (L.length <= 2) break; fs *= 0.86; }
+  const lh = fs * 1.28, y0 = H * 0.845 - (L.length - 1) * lh / 2; x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = fs * 0.35;
+  L.forEach((l, i) => { const s = l.join(' '), y = y0 + i * lh; x.lineWidth = fs * 0.14; x.strokeStyle = 'rgba(0,0,0,.85)'; x.strokeText(s, W / 2, y); x.shadowBlur = 0; x.fillStyle = '#fff'; x.fillText(s, W / 2, y); x.shadowBlur = fs * 0.35; }); x.restore(); }; })();
+// --- cadre « Rendu série » (dans le cadre des voix)
+(() => { const b0 = svcBox; svcBox = function () { const h = b0.apply(this, arguments), R = svzR(); if (!R || !h.includes('id="svc-box"')) return h; const c = (k, n) => `<label style="display:flex;gap:8px;align-items:center;margin:3px 0;font-size:14px"><input type="checkbox" ${R[k] ? 'checked' : ''} onchange="svzSetR('${k}',this.checked)"> ${n}</label>`, G = SVZ_GEN[skv.svz.g] || SVZ_GEN.famille;
+  return h + `<div class="cvbox" id="svz-look" style="margin-top:8px;padding:10px;border-radius:12px;background:rgba(127,127,127,.08)"><h3 class="cvh" style="margin:0 0 6px">🎬 Rendu série · ${G.n}</h3>${c('cam', '🎥 Gros plan doux sur celui qui parle')}${c('card', G.clock ? '🏷️ Titre, « À suivre… » et ⏱️ compte à rebours' : '🏷️ Titre au début et « À suivre… » à la fin')}${c('sub', '💬 Sous-titres style série (petits, en bas)')}${c('mus', '🎵 Musique douce sous les voix')}</div>`; }; })();
+// --- musique douce du genre (fabriquée dans le téléphone : aucun droit d'auteur), boucle de 8 s, très basse
+const svzMusC = {};
+async function svzMusic(g) { g = SVZ_GEN[g] ? g : 'famille'; if (svzMusC[g]) return svzMusC[g]; const sr = 44100, L = 8, C = new OfflineAudioContext(2, sr * L, sr), out = C.createGain(); out.gain.value = 0.16; out.connect(C.destination);
+  const hz = m => 440 * Math.pow(2, (m - 69) / 12), lp = C.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = g === 'suspense' || g === 'policier' ? 1400 : 2600; lp.connect(out);
+  const note = (m, t, d, v, type = 'sine', att = 0.02) => { const o = C.createOscillator(), e = C.createGain(); o.type = type; o.frequency.value = hz(m); e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(v, t + att); e.gain.setTargetAtTime(0, t + Math.max(att, d * 0.6), d * 0.25); o.connect(e); e.connect(lp); o.start(t); o.stop(t + d + 1); };
+  const pad = (ch, t, d, v) => ch.forEach(m => { note(m, t, d, v, 'triangle', 0.5); note(m + 12, t, d, v * 0.35, 'sine', 0.6); });
+  const P = { famille: [[60, 64, 67], [57, 60, 64], [53, 57, 60], [55, 59, 62]], comedie: [[60, 64, 67], [65, 69, 72], [67, 71, 74], [60, 64, 67]], romance: [[60, 64, 67, 71], [57, 60, 64, 67], [53, 57, 60, 64], [55, 59, 62, 65]],
+    drame: [[57, 60, 64], [53, 57, 60], [48, 52, 55], [52, 55, 59]], policier: [[57, 60, 64], [57, 60, 64], [53, 57, 60], [52, 56, 59]], suspense: [[45, 52], [45, 51], [45, 52], [44, 51]] }[g];
+  P.forEach((ch, i) => { const t = i * 2;
+    if (g === 'suspense') { note(ch[0] - 12, t, 2.2, 0.5, 'sawtooth', 0.4); note(ch[1], t, 2.2, 0.12, 'sine', 0.8); for (let k = 0; k < 4; k++) note(93, t + k * 0.5, 0.03, 0.12, 'square', 0.002); note(33, t, 0.25, 0.7, 'sine', 0.005); note(33, t + 0.3, 0.2, 0.45, 'sine', 0.005); }
+    else if (g === 'policier') { pad(ch, t, 2, 0.06); for (let k = 0; k < 8; k++) note(ch[0] - 24 + (k % 4 === 3 ? 7 : 0), t + k * 0.25, 0.22, 0.32, 'sawtooth', 0.005); }
+    else if (g === 'comedie') { for (let k = 0; k < 8; k++) note(ch[k % 3] + (k > 3 ? 12 : 0), t + k * 0.25, 0.18, 0.2, 'triangle', 0.005); note(ch[0] - 12, t, 0.3, 0.3, 'sine', 0.005); note(ch[0] - 5, t + 1, 0.3, 0.25, 'sine', 0.005); }
+    else if (g === 'drame') { pad(ch, t, 2, 0.07); [0, 1, 2, 1].forEach((n, k) => note(ch[n] + 12, t + k * 0.5, 1.2, 0.16, 'sine', 0.005)); }
+    else { pad(ch, t, 2, g === 'romance' ? 0.08 : 0.06); [0, 1, 2, 1, 2, 1, 0, 1].forEach((n, k) => note(ch[n] + 12, t + k * 0.25, 0.4, g === 'romance' ? 0.06 : 0.1, 'triangle', 0.005)); } });
+  const b = await C.startRendering(), fd = Math.round(sr * 0.05); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < fd; i++) { d[i] *= i / fd; d[d.length - 1 - i] *= i / fd; } } return svzMusC[g] = b; }
+// --- recoller les parties (sans refabriquer) : on relit les MP4 fabriqués par l'appli et on les met bout à bout
+function svzDemux(d) {
+  const dv = new DataView(d.buffer, d.byteOffset, d.byteLength), u32 = o => dv.getUint32(o), top = svwBoxes(d, 0, d.length, []), moov = top.find(x => x.t === 'moov'); if (!moov) throw new Error('pas un MP4');
+  const R = {};
+  for (const trak of svwBoxes(d, moov.s, moov.e, []).filter(x => x.t === 'trak')) {
+    const mdia = svwKid(d, trak, 'mdia'), hdlr = svwKid(d, mdia, 'hdlr'), kind = String.fromCharCode(...d.subarray(hdlr.s + 8, hdlr.s + 12)); if (kind !== 'vide' && kind !== 'soun') continue;
+    const mdhd = svwKid(d, mdia, 'mdhd'), ts = d[mdhd.s] === 1 ? u32(mdhd.s + 20) : u32(mdhd.s + 12), stbl = svwKid(d, svwKid(d, mdia, 'minf'), 'stbl'), K = t => svwKid(d, stbl, t);
+    const ctts = K('ctts'); if (ctts) { for (let k = 0, n = u32(ctts.s + 4); k < n; k++) if (u32(ctts.s + 12 + k * 8)) throw new Error('vidéo non fabriquée par SocialPages'); }
+    const ent = svwBoxes(d, K('stsd').s + 8, K('stsd').e, [])[0];
+    const sz = K('stsz'), fix = u32(sz.s + 4), N = u32(sz.s + 8), size = []; for (let k = 0; k < N; k++) size.push(fix || u32(sz.s + 12 + k * 4));
+    const du = []; { const b = K('stts'); let o = b.s + 8; for (let k = u32(b.s + 4); k-- > 0; o += 8) for (let c = u32(o), dl = u32(o + 4); c-- > 0;) du.push(dl); }
+    const co = []; { const b = K('stco'), b6 = K('co64'); if (b) for (let k = 0, n = u32(b.s + 4); k < n; k++) co.push(u32(b.s + 8 + k * 4)); else if (b6) for (let k = 0, n = u32(b6.s + 4); k < n; k++) co.push(Number(dv.getBigUint64(b6.s + 8 + k * 8))); }
+    const off = []; { const b = K('stsc'), n = u32(b.s + 4), RR = []; for (let k = 0; k < n; k++) RR.push([u32(b.s + 8 + k * 12), u32(b.s + 12 + k * 12)]); let i = 0; for (let c = 0; c < co.length && i < N; c++) { let per = 0; for (const r of RR) if (r[0] <= c + 1) per = r[1]; let p = co[c]; for (let j = 0; j < per && i < N; j++) { off.push(p); p += size[i++]; } } }
+    if (kind === 'vide') { if (ent.t !== 'avc1') throw new Error('codec vidéo non pris en charge'); const avcC = svwBoxes(d, ent.s + 78, ent.e, []).find(x => x.t === 'avcC'), key = new Uint8Array(N); { const b = K('stss'); if (b) for (let k = 0, n = u32(b.s + 4); k < n; k++) key[u32(b.s + 8 + k * 4) - 1] = 1; else key.fill(1); }
+      R.v = { w: dv.getUint16(ent.s + 24), h: dv.getUint16(ent.s + 26), desc: d.slice(avcC.s, avcC.e), chunks: off.map((o, i) => ({ data: d.slice(o, o + size[i]), dur: du[i] * 1e6 / ts, key: !!key[i] })) }; }
+    else { if (ent.t !== 'mp4a') throw new Error('son non pris en charge'); const esds = svwBoxes(d, ent.s + 28, ent.e, []).find(x => x.t === 'esds'); let asc = null;
+      if (esds) { let i = esds.s + 4; const rd = () => { let n = 0; for (let k = 0; k < 4; k++) { const b = d[i++]; n = (n << 7) | (b & 127); if (!(b & 128)) break; } return n; };
+        while (i < esds.e) { const tag = d[i++], len = rd(); if (tag === 3) { const fl = d[i + 2]; i += 3 + (fl & 128 ? 2 : 0) + (fl & 64 ? 1 + d[i + 3] : 0) + (fl & 32 ? 2 : 0); } else if (tag === 4) i += 13; else if (tag === 5) { asc = d.slice(i, i + len); break; } else i += len; } }
+      R.a = { sr: u32(ent.s + 24) >>> 16, ch: dv.getUint16(ent.s + 16), desc: asc || new Uint8Array([0x11, 0x90]), chunks: off.map((o, i) => ({ data: d.slice(o, o + size[i]), dur: du[i] * 1e6 / ts })) }; } }
+  if (!R.v) throw new Error('pas de vidéo dans ce fichier'); return R; }
+const svzSame = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+async function svzJoin(files) { const F = [...files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })); if (F.length < 2) return toast('Choisissez au moins 2 parties.');
+  openM(`<h3>🧩 Recoller les parties</h3><div id="svz-jo"><p class="mt">Lecture de ${F.length} fichiers…</p></div><button class="pbtn gray" onclick="closeM()">Fermer</button>`); const out = $('svz-jo');
+  try { const P = []; for (const f of F) { if (!/mp4|quicktime/.test(f.type || 'video/mp4') && !/\.mp4$/i.test(f.name)) throw new Error(`« ${f.name} » n'est pas un MP4`); try { P.push(svzDemux(new Uint8Array(await f.arrayBuffer()))); } catch (e) { throw new Error(`« ${f.name} » : ${e.message}`); } }
+    const v0 = P[0].v, a0 = P[0].a; for (let i = 1; i < P.length; i++) { const v = P[i].v, a = P[i].a;
+      if (v.w !== v0.w || v.h !== v0.h || !svzSame(v.desc, v0.desc)) throw new Error(`« ${F[i].name} » n'a pas le même format que « ${F[0].name} » (fabriquez toutes les parties sur le même appareil, même format)`);
+      if (!!a !== !!a0 || (a && (a.sr !== a0.sr || a.ch !== a0.ch || !svzSame(a.desc, a0.desc)))) throw new Error(`le son de « ${F[i].name} » n'est pas réglé comme celui de « ${F[0].name} »`); }
+    const blob = spMp4({ w: v0.w, h: v0.h, desc: v0.desc, chunks: P.flatMap(p => p.v.chunks) }, a0 ? { sr: a0.sr, ch: a0.ch, desc: a0.desc, chunks: P.flatMap(p => p.a.chunks) } : null),
+      nm = F[0].name.replace(/_P\d+(\.\w+)?$/i, '').replace(/\.\w+$/, '') + '_complet.mp4', f = new File([blob], nm, { type: 'video/mp4' }); window.svzJoinFile = f;
+    const secs = P.reduce((a, p) => a + p.v.chunks.reduce((b, c) => b + c.dur, 0), 0) / 1e6;
+    out.innerHTML = `<p class="mt">Ordre : ${F.map(f => esc(f.name)).join(' → ')}</p><video src="${URL.createObjectURL(blob)}" controls playsinline style="width:100%;max-height:50vh;border-radius:12px;background:#000"></video><div class="grid2" style="margin-top:8px"><button class="pill" style="background:#25D366" onclick="spShare([window.svzJoinFile],'Mon épisode','Vidéo')">📤 Partager</button><button class="pill" onclick="spSave([window.svzJoinFile])">⬇️ Télécharger</button></div><p class="mt" style="font-size:12px">${(f.size / 1048576).toFixed(1)} Mo · ${secs.toFixed(0)} secondes</p>`;
+    return f; } catch (e) { out.innerHTML = `<p class="mt">⚠️ ${esc(e.message || String(e))}</p>`; return null; } }
+function svzJoinPick() { svPickMulti('video/mp4,video/*', fs => svzJoin(fs)); }
+// musique de la série perdue (projet rouvert) : on ne remet pas la musique rythmée à la place, on la refabrique
+(() => { const a0 = svAudio; svAudio = function () { if (!(skv?.musSvz && !skv.musBuf)) return a0.apply(this, arguments); const m = skv.mus; skv.mus = false; try { return a0.apply(this, arguments); } finally { skv.mus = m; } }; })();
+(() => { const b0 = svcBox; svcBox = function () { const h = b0.apply(this, arguments); try { if (skv?.musSvz && skv.mus && !skv.musBuf && skv.svz) svzMusic(skv.svz.g).then(b => { skv.musBuf = b; }); } catch (e) {} return h; }; })();
 
 // ===================== ✨ STYLE « ÉLÉGANT » POUR LES PLANNERS + 💍 PLANNER DE MARIAGE (c172) =====================
 // Style haut de gamme (comme les planners qui se vendent le mieux) : couleurs douces, titres en capitales fines (Cinzel),
