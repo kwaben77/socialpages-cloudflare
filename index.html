@@ -19601,7 +19601,7 @@ const SVD_ONO = [[svpKw('tombe|chute|boum|bam$|crash|falls?$|fell$'), 'BOUM !', 
 const SVD_EMO = [[svpKw('soleil|sun$|sunny'), '☀️'], [svpKw('c[œo]eur|aime$|aiment|amour|love'), '❤️'], [svpKw('[ée]toile|star$|stars$'), '⭐'], [svpKw('lune$|moon'), '🌙'], [svpKw('fleur|flower'), '🌸'], [svpKw('pluie|rain$'), '🌧️'],
   [svpKw('feu$|fire$'), '🔥'], [svpKw('g[âa]teau|anniversaire|cake|birthday'), '🎂'], [svpKw('cadeau|gift|present$'), '🎁'], [svpKw('chante|chanson|musique|sing|song|music'), '🎵'], [svpKw('ami$|amie$|amis$|amies$|amiti[ée]|friend'), '🤝'],
   [svpKw('maison|home$|house'), '🏠'], [svpKw('arbre|baobab|tree$'), '🌳'], [svpKw('papillon|butterfl'), '🦋'], [svpKw('oiseau|bird'), '🐦'], [svpKw('content|heureu|sourire|happy|smile'), '😊'], [svpKw('triste|pleure|sad$|cries$'), '😢'], [svpKw('peur|scared|afraid'), '😨']];
-const svdOn = k => { const v = (skv?.bd || {})[k]; if (k === 'bulle' && (skv?.subs?.st === 'mot' || skv?.subs?.st === 'serie') && skv.subs.on !== false) return v === true; return v !== false; }; // avec les sous-titres « mot à mot », pas de bulles en double (sauf si on les recoche)
+const svdOn = k => { const v = (skv?.bd || {})[k]; if (skv?.svz && (k === 'emo' || k === 'ono')) return v === true; /* c187 : pas d'émojis BD dans une série */ if (k === 'bulle' && (skv?.subs?.st === 'mot' || skv?.subs?.st === 'serie') && skv.subs.on !== false) return v === true; return v !== false; }; // avec les sous-titres « mot à mot », pas de bulles en double (sauf si on les recoche)
 // ---------- événements de la vidéo (calculés une fois par état : bulles, onomatopées, émojis)
 let SVD_C = { key: '', E: [] };
 function svdWordAt(re, a, b) { for (const g of skv.subs?.segs || []) for (const w of g.w || []) if (w.s >= a - 0.05 && w.s < b && re.test(w.t)) return w; return null; }
@@ -20785,7 +20785,7 @@ ${E.prev ? 'Épisode précédent : ' + E.prev + '\n' : ''}
 DÉCOUPAGE DE CINÉMA (très important) :
 - Épisode d'environ 1 MINUTE : 14 à 18 plans COURTS (2 à 5 secondes utiles chacun), comme une vraie série.
 - 4 sortes de plans :
-  • RÉPLIQUE : une seule personne parle (4 à 12 mots), filmée SEULE en gros plan ou plan poitrine (DEPART : portrait de NOM), avec une expression ou un petit geste ;
+  • RÉPLIQUE : une seule personne parle (${svzWords(S)} mots au MAXIMUM, car le clip de réplique dure ${svzClipSec(S)} secondes), filmée SEULE en gros plan ou plan poitrine (DEPART : portrait de NOM), avec une expression ou un petit geste ;
   • (action …) : un mouvement SANS parole (marcher, courir, entrer, sortir, prendre, poser, manger, danser, se retourner…) — UNE seule action par clip ;
   • (détail …) : gros plan sur un objet important (téléphone, tiroir, main, montre, écran) ;
   • (réaction Nom …) : le visage d'une personne qui écoute ou qui a peur, sans parler.
@@ -20812,7 +20812,7 @@ CLIP 2 : Continuation of the previous shot: … (prompt vidéo en anglais)
 REPLIQUE 3 : Nom (gauche|milieu|droite) : texte exact de la réplique
 TAILLE 3 : gros plan
 DEPART 3 : portrait de Nom
-CLIP 3 : prompt vidéo en anglais (vertical 9:16, close-up of the same person as the start image, alone in frame; « [description] says in French: "[la réplique exacte]" with natural lip movements, [son expression ou son geste] » ; static camera ; IMPORTANT: no captions, no subtitles, no on-screen text, no music)
+CLIP 3 : prompt vidéo en anglais (vertical 9:16, ${svzClipSec(S)}-second clip, close-up of the same person as the start image, alone in frame, he/she speaks during the whole clip; « [description] says in French: "[la réplique exacte]" with natural lip movements, [son expression ou son geste] » ; static camera ; IMPORTANT: no captions, no subtitles, no on-screen text, no music)
 REPLIQUE 4 : (détail) …   /   REPLIQUE n : (réaction Nom) …
 DEPART n : …
 IMAGE n : … (seulement si nouvelle image)
@@ -20839,6 +20839,7 @@ function svzRead() { const S = svzGet(); ['name', 'style', 'place', 'pose', 'cha
 function svzOpen() { const S = svzGet(), E = S.eps || [], f = (id, lab, v, ph, rows) => `<div class="fg"><label>${lab}</label>${rows ? `<textarea id="svz-${id}" rows="${rows}" placeholder="${esc(ph)}">${esc(v || '')}</textarea>` : `<input id="svz-${id}" value="${esc(v || '')}" placeholder="${esc(ph)}">`}</div>`;
   openM(`<h3>🎬 Série / épisodes</h3><small class="mt">Plusieurs personnes au même endroit qui se parlent : un clip IA par réplique, seule la personne qui parle bouge les lèvres. L'appli met la voix de chacun sur SA bouche (place gauche / milieu / droite).</small>
   ${f('name', 'Nom de la série', S.name, 'ex. La famille Budget')}${f('place', 'Le décor', S.place, 'ex. un salon lumineux à Kinshasa, canapé beige, plantes')}${f('pose', 'Comment ils sont', S.pose, 'ex. assis côte à côte sur le canapé / debout au marché')}${f('style', 'Style', S.style, 'ex. ' + svzG(S).mood)}
+  <p class="mt" style="font-weight:700;margin:8px 0 4px">Durée des clips de répliques (dans votre générateur vidéo)</p><div class="afchips">${[4, 6, 8].map(n => `<button type="button" class="${svzClipSec(S) === n ? 'on' : ''}" onclick="const S=svzRead();S.clipSec=${n};svzPut(S);svzOpen()">${n} s · ${svzWords({ clipSec: n })} mots max</button>`).join('')}</div>
   <p class="mt" style="font-weight:700;margin:8px 0 4px">Genre</p><div class="afchips">${Object.entries(SVZ_GEN).map(([k, g]) => `<button type="button" class="${(S.genre || 'famille') === k ? 'on' : ''}" onclick="const S=svzRead();S.genre='${k}';svzPut(S);svzOpen()">${g.n}</button>`).join('')}</div>
   ${f('chars', 'Personnages (un par ligne : Nom | femme ou homme | description et habits | gauche, milieu ou droite | rôle, facultatif)', S.chars, 'Awa | femme | 28 ans, tresses courtes, robe en pagne jaune | gauche\nNadia | femme | 30 ans, cheveux afro, chemisier bleu clair | milieu\nPaul | homme | 35 ans, chemise verte | droite', 4)}
   ${f('geo', 'Plan de la pièce (pour que le décor ne soit jamais inversé)', S.geo, 'ex. comptoir devant, vitrines à gauche, porte et rue à droite')}
@@ -20907,7 +20908,8 @@ async function svzLook() { const R = svzR(); if (!R) return; const G = SVZ_GEN[s
   if (R.wb) { await svzWB(); skv.flt = 'naturel'; } else if ((skv.flt === undefined || skv.flt === 'froid') && G.flt) skv.flt = G.flt;
   if (R.short) svzShorten();
   try { svzVE.t = 0; const L = skv.scenes[skv.scenes.length - 1], need = svzVoiceEnd() + 0.1 + (R.split ? 2.2 : 1.6) - svTotal(); if (L && need > 0.05 && !L.svzTail) { L.dur = +(L.dur + need).toFixed(2); L.svzTail = +need.toFixed(2); } } catch (e) {}
-  if (R.mus) { try { skv.musBuf = await svzMusic(skv.svz.g); skv.mus = true; skv.musSvz = 1; } catch (e) { console.warn('musique série', e); } } }
+  if (R.mus) { try { skv.musBuf = await svzMusic(skv.svz.g); skv.mus = true; skv.musSvz = 1; } catch (e) { console.warn('musique série', e); } }
+  try { const L = (skv.scenes || []).map((s, i) => s.svzHold > 0.6 ? i + 1 : 0).filter(Boolean); if (L.length) toast(`⚠️ Réplique${L.length > 1 ? 's' : ''} ${L.join(', ')} trop longue${L.length > 1 ? 's' : ''} pour le clip : l'image s'arrête un instant. Refaites ce clip en 6 ou 8 s, ou raccourcissez la phrase.`, 9000); } catch (e) {} }
 function svzSetR(k, on) { const R = svzR(); if (!R) return; R[k] = on ? 1 : 0;
   if (k === 'sub' && skv.subs) skv.subs.st = on ? 'serie' : 'mot';
   if (k === 'wb') { if (on) { svzWB().then(() => { skv.flt = 'naturel'; svForm(); }); return; } skv.flt = (SVZ_GEN[skv.svz.g] || SVZ_GEN.famille).flt || ''; }
@@ -21108,7 +21110,23 @@ function svzShorten() { const K = skv.svz?.kinds || [], Z = skv.svz?.size || [];
   if (!len || len <= target + 0.3) return; const a = Math.min(0.6, Math.max(0, len - target)); c.in = Math.round(a * 100) / 100; c.out = Math.round(Math.min(len, a + target) * 100) / 100; s.dur = Math.round((c.out - c.in) * 100) / 100; s.svzShort = 1; n++; }); if (n) { try { svsBuild(); } catch (e) {} } return n; }
 (() => { const b0 = svcBox; svcBox = function () { const h = b0.apply(this, arguments), R = svzR(); if (!R || !h.includes('id="svz-look"')) return h; const c = (k, n) => `<label style="display:flex;gap:8px;align-items:center;margin:3px 0;font-size:14px"><input type="checkbox" ${R[k] ? 'checked' : ''} onchange="svzSetR('${k}',this.checked)"> ${n}</label>`;
   return h.replace(/<\/div>$/, `${c('short', '✂️ Plans courts (garder la partie utile des actions, détails et réactions)')}${c('brand', '🏷️ Titre de la série toujours affiché en bas')}</div>`); }; })();
-(() => { const s0 = svzSetR; svzSetR = function (k, on) { if (k === 'short') { const R = svzR(); if (!R) return; R.short = on ? 1 : 0; if (on) svzShorten(); else (skv.scenes || []).forEach(s => { if (s.svzShort && s.clip) { s.clip.in = 0; s.clip.out = s.clip.len || s.clip.out; s.dur = Math.round((s.clip.out - s.clip.in) * 100) / 100; delete s.svzShort; } }); svForm(); return; } return s0.apply(this, arguments); }; })();
+(() => { const s0 = svzSetR; svzSetR = function (k, on) { if (k === 'short') { const R = svzR(); if (!R) return; R.short = on ? 1 : 0; (skv.scenes || []).forEach(s => { delete s.svzShort; }); svzShorten(); svForm(); return; } return s0.apply(this, arguments); }; })();
+
+// ===================== c187 : voix qui tiennent dans le clip, plans sans parole à leur vraie durée, pas d'émojis BD =====================
+function svzClipSec(S) { return [4, 6, 8].includes(+S?.clipSec) ? +S.clipSec : 6; }
+function svzWords(S) { return { 4: 7, 6: 11, 8: 14 }[svzClipSec(S)]; }
+// la voix doit tenir dans le plan de celui qui parle : accélération très légère (≤ 8 %), sinon le plan est un peu rallongé
+(() => { const y0 = svySyncScene; svySyncScene = function (i) { const r = y0.apply(this, arguments); try { const s = skv.scenes[i], c = s?.clip; if (!skv.svz || !s?.vb || !c) return r;
+    const room = (c.len - c.in) - 0.45, L = s.vb.duration; let f = 1; if (L > room && room > 0.5) f = Math.min(1.08, L / room);
+    if (f > 1.015) { const sr = s.vb.sampleRate, a = svyStretch(s.vb.getChannelData(0), sr, 1 / f), b = svCtx().createBuffer(1, Math.max(1, a.length), sr); b.getChannelData(0).set(a); s.vb = b; s.vparts = (s.vparts || [[svsTxt(s), 0, L]]).map(([t, p0, p1]) => [t, p0 / f, p1 / f]); s.svzFast = +f.toFixed(3); } else delete s.svzFast;
+    const need = 0.25 + s.vb.duration + 0.2; c.out = Math.round(Math.min(c.len, c.in + need) * 100) / 100; s.dur = Math.round(Math.max(c.out - c.in, need) * 100) / 100; s.svzHold = s.dur > c.out - c.in + 0.02 ? +(s.dur - (c.out - c.in)).toFixed(2) : 0; } catch (e) { console.warn('voix série', e); } return r; }; })();
+// plans sans parole : vraie durée selon le type (l'ancienne règle les limitait à 2,2 s)
+svzShorten = function () { const K = skv.svz?.kinds || [], Z = skv.svz?.size || [], R = svzR(); let n = 0; (skv.scenes || []).forEach((s, i) => { const c = s.clip; if (!c || s.vt || s.svzShort) return;
+  const k = K[i] || 'plan', target = k === 'action' ? 3.8 : k === 'detail' || Z[i] === 'detail' ? 2.6 : k === 'reaction' ? 2.2 : 3.2, len = c.len || s.dur; if (!len) return;
+  const t = R?.short === 0 ? len : Math.min(len, target), a = Math.min(R?.short === 0 ? 0 : 0.5, Math.max(0, len - t)); c.in = Math.round(a * 100) / 100; c.out = Math.round(Math.min(len, a + t) * 100) / 100; s.dur = Math.round((c.out - c.in) * 100) / 100; s.svzShort = 1; n++; });
+  if (n) { try { svsBuild(); } catch (e) {} } return n; };
+// pas d'émojis ni d'onomatopées BD dans une série (sauf si vous les cochez vous-même)
+/* (la règle est dans vidbd.js : svdOn) */
 
 // ===================== ✨ STYLE « ÉLÉGANT » POUR LES PLANNERS + 💍 PLANNER DE MARIAGE (c172) =====================
 // Style haut de gamme (comme les planners qui se vendent le mieux) : couleurs douces, titres en capitales fines (Cinzel),
