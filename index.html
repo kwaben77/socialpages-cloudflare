@@ -20975,9 +20975,10 @@ function svzSentence(t, g) { const S = skv.subs.segs || [], i = S.indexOf(S.find
 (() => { const d0 = svDrawSubs; svDrawSubs = function (x, t, W, H) { if (skv?.subs?.st !== 'serie') return d0.apply(this, arguments); const g = svSubAt(t); if (!g) return; const u = Math.min(W, H); let txt = ''; try { txt = svzSentence(t, g); } catch (e) {} txt ||= String(g.text || (g.w || []).map(w => w.t).join(' ')).trim(); if (!txt) return;
   try { const R = skv.svz && svzR(); if (R?.card && !(R.full && (skv.svz.p || 0) < (skv.svz.np || 1) - 1) && t >= svzEndAt()) return; } catch (e) {}
   let fs = u * 0.04 * (skv.subs.size || 1), L; x.save(); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
-  for (let k = 0; k < 5; k++) { x.font = `600 ${fs}px Poppins, Montserrat, Arial, sans-serif`; L = [[]]; let lw = 0; const sp = x.measureText(' ').width; txt.split(/\s+/).forEach(w => { const ww = x.measureText(w).width; if (lw + ww > W * 0.86 && L[L.length - 1].length) { L.push([]); lw = 0; } L[L.length - 1].push(w); lw += ww + sp; }); if (L.length <= 2) break; fs *= 0.88; }
+  for (let k = 0; k < 5; k++) { x.font = `600 ${fs}px Poppins, Montserrat, Arial, sans-serif`; L = [[]]; let lw = 0; const sp = x.measureText(' ').width; txt.replace(/\s+([?!:;»])/g, '\u00A0$1').replace(/«\s+/g, '«\u00A0').split(/[ \t\r\n]+/).forEach(w => { const ww = x.measureText(w).width; if (lw + ww > W * 0.86 && L[L.length - 1].length) { L.push([]); lw = 0; } L[L.length - 1].push(w); lw += ww + sp; }); if (L.length <= 2) break; fs *= 0.88; }
   const lh = fs * 1.28, y0 = H * (svzR()?.bars ? 0.86 : 0.855) - (L.length - 1) * lh / 2; x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = fs * 0.35;
   L.forEach((l, i) => { const s = l.join(' '), y = y0 + i * lh; x.lineWidth = fs * 0.14; x.strokeStyle = 'rgba(0,0,0,.85)'; x.strokeText(s, W / 2, y); x.shadowBlur = 0; x.fillStyle = '#fff'; x.fillText(s, W / 2, y); x.shadowBlur = fs * 0.35; }); x.restore(); }; })();
+// c188 : « ? », « ! », « : » restent collés au dernier mot (plus jamais seuls sur une ligne)
 // --- son de cinéma : ambiance, « whoosh » sur les coupes, coup sourd sur la fin, battements de cœur (fabriqués ici : aucun droit d'auteur)
 function svzSfx(C, out, T0) { const R = svzR(); if (!R?.sfx) return; const Z = skv.svz, T = svTotal(), sr = C.sampleRate, G = SVZ_GEN[Z.g] || SVZ_GEN.famille, bus = C.createGain(); bus.gain.value = 1; bus.connect(out);
   const noise = (sec, brown) => { const b = C.createBuffer(1, Math.max(1, Math.floor(sr * sec)), sr), d = b.getChannelData(0); let l = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; if (brown) { l = (l + 0.02 * w) / 1.02; d[i] = l * 3.5; } else d[i] = w; } return b; };
@@ -21127,6 +21128,109 @@ svzShorten = function () { const K = skv.svz?.kinds || [], Z = skv.svz?.size || 
   if (n) { try { svsBuild(); } catch (e) {} } return n; };
 // pas d'émojis ni d'onomatopées BD dans une série (sauf si vous les cochez vous-même)
 /* (la règle est dans vidbd.js : svdOn) */
+
+// ===================== 🎛️ STUDIO DE VOIX : transformer une voix (Synthesys, Gemini, voix IA) en VOTRE voix de personnage (c188) =====================
+// But : une voix prise ailleurs (ex. « Puck ») ne doit plus sonner comme chez tout le monde. On règle, par personnage :
+//   hauteur (sans changer la vitesse), timbre (la « taille » de la voix), chaleur, souffle, grain, rythme, pièce.
+// Le réglage est enregistré sous le NOM du personnage (dans l'appareil) → Patrick garde la même voix dans tous les épisodes.
+// S'applique : aux voix IMPORTÉES (📁 fichier audio d'une scène) et aux voix IA des personnages.
+// Ne touche JAMAIS : « Ma voix » (enregistrée au micro), l'enregistrement long, la voix enregistrée d'un personnage, ni l'animatrice (Siwis).
+// Après chaque réglage : la voix est recalée sur les lèvres (même méthode qu'avant), puis on vérifie et on dit s'il y a un souci.
+// Tout est calculé dans l'appareil (aucun envoi, aucun coût). L'accent ne se fabrique pas : il vient de la voix de départ.
+const SVV_KEY = 'sp_vstudio', SVV_Z = { p: 0, f: 0, w: 0, b: 0, g: 0, s: 1, r: 'none' };
+const SVV_ROOM = { none: '🎙️ Sec', dehors: '🌳 Dehors', piece: '🏠 Petite pièce', couloir: '🏛️ Couloir', telephone: '📞 Téléphone', voiture: '🚗 Voiture' };
+const SVV_PRE = { grave: ['🧔 Homme grave', { p: -2, f: -6, w: 0.4, b: 0, g: 0.15, s: 0.98 }], dur: ['💪 Dur à cuire', { p: -1.5, f: -4, w: 0.3, b: 0, g: 0.4, s: 1 }], vieux: ['👴 Voix âgée', { p: -0.5, f: -3, w: 0.2, b: 0.35, g: 0.3, s: 0.95 }],
+  mere: ['👩🏾 Mère posée', { p: -1, f: -3, w: 0.5, b: 0.15, g: 0, s: 0.96 }], jeune: ['🧑 Plus jeune', { p: 1.5, f: 5, w: -0.2, b: 0, g: 0, s: 1.04 }], intime: ['🤫 Intime', { p: 0, f: 0, w: 0.3, b: 0.45, g: 0, s: 0.97, r: 'piece' }] };
+const svvAll = () => { try { return JSON.parse(localStorage.getItem(SVV_KEY) || '{}') || {}; } catch (e) { return {}; } };
+const svvOk = P => P && (Math.abs(P.p || 0) > 0.01 || Math.abs(P.f || 0) > 0.01 || Math.abs(P.w || 0) > 0.01 || (P.b || 0) > 0.01 || (P.g || 0) > 0.01 || Math.abs((P.s || 1) - 1) > 0.005 || (P.r && P.r !== 'none'));
+function svvProf(n) { if (!n) return null; const P = skv?.vvP?.[n] || svvAll()[n]; return svvOk(P) ? { ...SVV_Z, ...P } : null; }
+function svvSave(n, P) { const A = svvAll(); if (svvOk(P)) A[n] = P; else delete A[n]; try { localStorage.setItem(SVV_KEY, JSON.stringify(A)); } catch (e) {} skv.vvP ||= {}; if (svvOk(P)) skv.vvP[n] = P; else delete skv.vvP[n]; }
+function svvSum(P) { if (!svvOk(P)) return 'voix d’origine'; const o = []; if (P.p) o.push(`hauteur ${P.p > 0 ? '+' : ''}${P.p}`); if (P.f) o.push(`timbre ${P.f > 0 ? '+' : ''}${P.f} %`); if (P.w) o.push(P.w > 0 ? 'chaude' : 'claire'); if (P.b > 0.01) o.push('souffle'); if (P.g > 0.01) o.push('grain'); if (Math.abs((P.s || 1) - 1) > 0.005) o.push(P.s > 1 ? 'plus rapide' : 'plus lente'); if (P.r && P.r !== 'none') o.push(SVV_ROOM[P.r].replace(/^\S+\s/, '').toLowerCase()); return o.join(' · '); }
+// ---------- calcul du son
+function svvFFT(re, im, inv) { const n = re.length; for (let i = 1, j = 0; i < n; i++) { let b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+  for (let len = 2; len <= n; len <<= 1) { const a = (inv ? 2 : -2) * Math.PI / len, wr = Math.cos(a), wi = Math.sin(a), h = len >> 1; for (let i = 0; i < n; i += len) { let cr = 1, ci = 0; for (let k = 0; k < h; k++) { const p = i + k, q = p + h, tr = re[q] * cr - im[q] * ci, ti = re[q] * ci + im[q] * cr; re[q] = re[p] - tr; im[q] = im[p] - ti; re[p] += tr; im[p] += ti; const nr = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = nr; } } }
+  if (inv) for (let i = 0; i < n; i++) { re[i] /= n; im[i] /= n; } }
+// hauteur (p = rapport de fréquence) et timbre (f = rapport des formants), sans changer la durée : vocodeur de phase + enveloppe spectrale (cepstre)
+function svvShift(x, sr, p, f) { if (Math.abs(p - 1) < 0.003 && Math.abs(f - 1) < 0.003) return Float32Array.from(x);
+  const N = sr > 32000 ? 2048 : 1024, H = N / 4, K = N / 2, Q = Math.max(20, Math.round(sr / 550)), L = x.length, xp = new Float32Array(L + 2 * N); xp.set(x, N);
+  const win = new Float64Array(N); for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N);
+  const out = new Float64Array(xp.length + N), nrm = new Float64Array(xp.length + N), lastPh = new Float64Array(K + 1), sumPh = new Float64Array(K + 1), re = new Float64Array(N), im = new Float64Array(N), cr = new Float64Array(N), ci = new Float64Array(N);
+  const mag = new Float64Array(K + 1), frq = new Float64Array(K + 1), env = new Float64Array(K + 1), nm = new Float64Array(K + 1), nf = new Float64Array(K + 1), big = new Float64Array(K + 1), TP = 2 * Math.PI;
+  for (let pos = 0; pos + N <= xp.length; pos += H) { for (let i = 0; i < N; i++) { re[i] = xp[pos + i] * win[i]; im[i] = 0; } svvFFT(re, im);
+    for (let k = 0; k <= K; k++) { const m = Math.hypot(re[k], im[k]), ph = Math.atan2(im[k], re[k]); let d = ph - lastPh[k] - TP * k * H / N; d -= TP * Math.round(d / TP); lastPh[k] = ph; mag[k] = m; frq[k] = k + d * N / (TP * H); }
+    for (let k = 0; k < N; k++) { cr[k] = Math.log(mag[k <= K ? k : N - k] + 1e-7); ci[k] = 0; } svvFFT(cr, ci, true); for (let k = Q; k <= N - Q; k++) { cr[k] = 0; ci[k] = 0; } for (let k = 0; k < N; k++) ci[k] = 0; svvFFT(cr, ci); for (let k = 0; k <= K; k++) env[k] = Math.exp(cr[k]);
+    nm.fill(0); nf.fill(0); big.fill(0); for (let k = 0; k <= K; k++) { const j = Math.round(k * p); if (j > K) break; const e = mag[k] / (env[k] + 1e-9); nm[j] += e; if (e > big[j]) { big[j] = e; nf[j] = frq[k] * p; } }
+    for (let j = 0; j <= K; j++) { const s = j / f, a = Math.min(K, Math.floor(s)), b = Math.min(K, a + 1), t = Math.min(1, s - a), ev = s >= K ? env[K] : env[a] * (1 - t) + env[b] * t; nm[j] *= ev; sumPh[j] += TP * H * nf[j] / N; }
+    for (let j = 0; j <= K; j++) { re[j] = nm[j] * Math.cos(sumPh[j]); im[j] = nm[j] * Math.sin(sumPh[j]); } for (let j = 1; j < K; j++) { re[N - j] = re[j]; im[N - j] = -im[j]; } im[0] = 0; im[K] = 0; svvFFT(re, im, true);
+    for (let i = 0; i < N; i++) { out[pos + i] += re[i] * win[i]; nrm[pos + i] += win[i] * win[i]; } }
+  const y = new Float32Array(L); for (let i = 0; i < L; i++) { const n = nrm[N + i]; y[i] = n > 1e-3 ? out[N + i] / n : 0; } return y; }
+// petits filtres (formules RBJ)
+function svvBQ(x, sr, type, fc, gdb = 0, q = 0.707) { const A = Math.pow(10, gdb / 40), w = 2 * Math.PI * fc / sr, c = Math.cos(w), s = Math.sin(w), al = s / (2 * q); let b0, b1, b2, a0, a1, a2;
+  if (type === 'lp') { b0 = (1 - c) / 2; b1 = 1 - c; b2 = b0; a0 = 1 + al; a1 = -2 * c; a2 = 1 - al; } else if (type === 'hp') { b0 = (1 + c) / 2; b1 = -(1 + c); b2 = b0; a0 = 1 + al; a1 = -2 * c; a2 = 1 - al; }
+  else { const sa = 2 * Math.sqrt(A) * al, lo = type === 'ls'; b0 = A * ((A + 1) + (lo ? -1 : 1) * (A - 1) * c + sa); b1 = (lo ? 2 : -2) * A * ((A - 1) + (lo ? -1 : 1) * (A + 1) * c); b2 = A * ((A + 1) + (lo ? -1 : 1) * (A - 1) * c - sa); a0 = (A + 1) + (lo ? 1 : -1) * (A - 1) * c + sa; a1 = (lo ? -2 : 2) * ((A - 1) + (lo ? 1 : -1) * (A + 1) * c); a2 = (A + 1) + (lo ? 1 : -1) * (A - 1) * c - sa; }
+  const y = new Float32Array(x.length); let x1 = 0, x2 = 0, y1 = 0, y2 = 0; b0 /= a0; b1 /= a0; b2 /= a0; a1 /= a0; a2 /= a0; for (let i = 0; i < x.length; i++) { const v = b0 * x[i] + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = x[i]; y2 = y1; y1 = v; y[i] = v; } return y; }
+function svvRnd(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296 * 2 - 1; }; }
+function svvVerb(x, sr, rt, wet, sc) { const D = [29.7, 37.1, 41.1, 43.7].map(d => Math.round(d * sc * sr / 1000)), y = new Float32Array(x.length);
+  D.forEach(d => { const g = Math.pow(10, -3 * d / sr / rt), b = new Float32Array(d); let k = 0; for (let i = 0; i < x.length; i++) { const o = b[k]; y[i] += o / 4; b[k] = x[i] + o * g; k = (k + 1) % d; } });
+  let z = y; [[5.0, 0.7], [1.7, 0.7]].forEach(([ms, g]) => { const d = Math.max(1, Math.round(ms * sr / 1000)), b = new Float32Array(d), o = new Float32Array(z.length); let k = 0; for (let i = 0; i < z.length; i++) { const bb = b[k], v = -g * z[i] + bb; b[k] = z[i] + g * v; o[i] = v; k = (k + 1) % d; } z = o; });
+  const r = new Float32Array(x.length); for (let i = 0; i < x.length; i++) r[i] = x[i] * (1 - wet * 0.4) + z[i] * wet; return r; }
+function svvApply(x, sr, P) { P = { ...SVV_Z, ...P }; let y = svvShift(x, sr, Math.pow(2, (+P.p || 0) / 12), 1 + (+P.f || 0) / 100);
+  if (Math.abs(P.w) > 0.01) { y = svvBQ(y, sr, 'ls', 250, P.w * 4); y = svvBQ(y, sr, 'hs', 4500, -P.w * 4); }
+  if (P.b > 0.01 || P.g > 0.01) { const R = svvRnd(188), n = y.length, ea = Math.exp(-1 / (sr * 0.015)), ej = Math.exp(-1 / (sr / (2 * Math.PI * 45))); let nz = new Float32Array(n); for (let i = 0; i < n; i++) nz[i] = R(); nz = svvBQ(svvBQ(nz, sr, 'hp', 1500), sr, 'lp', 6500); let e = 0, j = 0; const o = new Float32Array(n), dr = 1 + P.g * 2, tn = Math.tanh(dr);
+    for (let i = 0; i < n; i++) { e = Math.max(Math.abs(y[i]), e * ea); j = j * ej + R() * (1 - ej); let v = y[i] * (1 - 0.15 * P.b) + nz[i] * e * P.b * 0.35; v *= 1 + P.g * 0.5 * Math.max(-1, Math.min(1, j * 12)); o[i] = P.g > 0.01 ? Math.tanh(v * dr) / tn : v; } y = o; }
+  if (Math.abs(P.s - 1) > 0.005 && typeof svyStretch === 'function') y = svyStretch(y, sr, 1 / P.s);
+  const L = y.length, ext = Math.round(sr * 0.12), pad = new Float32Array(L + ext); pad.set(y); y = pad;
+  if (P.r === 'dehors') { y = svvBQ(y, sr, 'hp', 120); const d = Math.round(sr * 0.03), o = Float32Array.from(y); for (let i = d; i < y.length; i++) o[i] += y[i - d] * 0.12; y = o; }
+  else if (P.r === 'piece') y = svvVerb(y, sr, 0.35, 0.18, 0.6); else if (P.r === 'couloir') y = svvVerb(y, sr, 0.9, 0.25, 1);
+  else if (P.r === 'telephone') { y = svvBQ(svvBQ(svvBQ(y, sr, 'hp', 350), sr, 'hp', 350), sr, 'lp', 3200); y = svvBQ(y, sr, 'lp', 3200); for (let i = 0; i < y.length; i++) y[i] = Math.tanh(y[i] * 2.2) / Math.tanh(2.2); }
+  else if (P.r === 'voiture') { y = svvBQ(svvBQ(y, sr, 'lp', 5000), sr, 'ls', 200, 2); y = svvVerb(y, sr, 0.15, 0.12, 0.35); }
+  let end = y.length; const thr = 0.004; while (end > L && Math.abs(y[end - 1]) < thr) end--; y = y.slice(0, Math.max(L, end)); const fd = Math.min(y.length, Math.round(sr * 0.04)); for (let i = 0; i < fd; i++) y[y.length - 1 - i] *= i / fd;
+  let mx = 0; for (let i = 0; i < y.length; i++) mx = Math.max(mx, Math.abs(y[i])); if (mx > 1e-6) { const g = 0.89 / mx; for (let i = 0; i < y.length; i++) y[i] *= g; } return y; }
+// ---------- qui parle dans la scène ?
+function svvWho(s) { if (!s) return ''; if (s.svuWho) return s.svuWho; try { const w = (svcSplit(s.vt || '') || []).find(p => p.who && p.who !== '?')?.who; if (w) return w; } catch (e) {} return s.vown === 'import' ? 'Voix importée' : ''; }
+const svvMine = (s, who) => s?.vown === 'micro' || s?.vown === 'long' || !!(who && skv?.vox?.[who]?.mine);
+// voix importée : on garde l'original, on applique le réglage du personnage, puis le reste (calage lèvres) se fait comme avant
+(() => { const m0 = svmSet; svmSet = function (i, d, sr, src) { try { const s = skv.scenes[i]; if (src === 'import' && s && d?.length) { const ob = svCtx().createBuffer(1, d.length, sr); ob.getChannelData(0).set(d); s.vvOrig = ob; const P = svvProf(svvWho(s)); if (P) { d = svvApply(d, sr, P); s.vvOn = svvSum(P); } else delete s.vvOn; } else if (s) { delete s.vvOrig; delete s.vvOn; } } catch (e) { console.warn('studio voix', e); } return m0.call(this, i, d, sr, src); }; })();
+// voix IA d'un personnage : même réglage (sauf voix enregistrée du personnage)
+(() => { const c0 = svcSay; svcSay = async function (t, who) { const r = await c0.apply(this, arguments); try { if (window.svvBypass || !who || skv?.vvAI === false || skv?.vox?.[who]?.mine) return r; const P = svvProf(who); if (P && r?.a?.length) return { a: svvApply(r.a, r.sr, P), sr: r.sr }; } catch (e) { console.warn('studio voix IA', e); } return r; }; })();
+// ---------- vérification du calage sur les lèvres
+function svvLip(only) { const R = []; (skv?.scenes || []).forEach((s, i) => { if (!s.vb || !s.clip || !s.svy || (only && svvWho(s) !== only)) return; const A = s.svy, mouth = Math.max(0, (A.t1 || 0) - (A.t0 || 0)), v = s.vb.duration, hold = +s.svzHold || 0, bad = (!skv.svz && s.svyShort) || hold > 0.6 || (mouth > 0.5 && v > mouth + 0.8);
+  R.push({ i, who: svvWho(s), mouth, v, hold, bad }); }); return R; }
+function svvLipTxt(R) { if (!R.length) return ''; const bad = R.filter(r => r.bad); return bad.length ? `⚠️ ${bad.map(r => `scène ${r.i + 1} : voix ${r.v.toFixed(1).replace('.', ',')} s pour une bouche de ${r.mouth.toFixed(1).replace('.', ',')} s`).join(' · ')}` : `✅ ${R.length} réplique${R.length > 1 ? 's' : ''} calée${R.length > 1 ? 's' : ''} sur les lèvres`; }
+// ---------- appliquer à toutes les scènes d'un personnage
+let SVV_BUSY = false;
+async function svvRedo(n) { if (SVV_BUSY) return; SVV_BUSY = true; let k = 0; try { const S = skv.scenes || [];
+    for (let i = 0; i < S.length; i++) { const s = S[i]; if (svvWho(s) !== n || svvMine(s, n)) continue;
+      if (s.vown === 'import' && s.vvOrig) { toast(`🎛️ ${n} : scène ${i + 1}…`, 1500); await new Promise(r => setTimeout(r, 30)); const o = s.vvOrig; svmSet(i, Float32Array.from(o.getChannelData(0)), o.sampleRate, 'import'); k++; }
+      else if (!s.vown && s.vb && skv.vvAI !== false && typeof svsGen === 'function') { toast(`🎛️ ${n} : scène ${i + 1}…`, 1500); try { await svsGen(i, true); k++; } catch (e) { console.warn(e); } } }
+  } finally { SVV_BUSY = false; } try { svForm(); vsSaveSoon?.(); } catch (e) {} const L = svvLipTxt(svvLip(n)); toast(`🎛️ ${n} : ${k} réplique${k > 1 ? 's' : ''} refaite${k > 1 ? 's' : ''}. ${L || ''}`, 6000); return k; }
+// ---------- fenêtre du studio
+let SVV_E = null, SVV_SRC = null;
+function svvPlay(a, sr) { try { SVV_SRC?.stop(); } catch (e) {} const C = svCtx(), b = C.createBuffer(1, a.length, sr); b.getChannelData(0).set(a); const s = C.createBufferSource(); s.buffer = b; s.connect(C.destination); C.resume?.(); s.start(); SVV_SRC = s; }
+async function svvSample(n) { const S = skv.scenes || [], s = S.find(s => svvWho(s) === n && s.vvOrig); if (s) return { a: Float32Array.from(s.vvOrig.getChannelData(0)), sr: s.vvOrig.sampleRate };
+  const sc = S.find(s => svvWho(s) === n && s.vt); let t = ''; try { t = sc ? (svcSplit(sc.vt).find(p => p.who === n)?.t || '') : ''; } catch (e) {} t ||= 'Je dois livrer ce colis avant le coucher du soleil.'; window.svvBypass = 1; try { const r = await svcSay(t, n); return { a: Float32Array.from(r.a), sr: r.sr }; } finally { window.svvBypass = 0; } }
+const svvRead = () => ({ p: +$('svv-p').value, f: +$('svv-f').value, w: +$('svv-w').value, b: +$('svv-b').value, g: +$('svv-g').value, s: +$('svv-s').value, r: SVV_E.r || 'none' });
+async function svvHear(after) { const n = SVV_E.n; try { toast('🎧 Préparation…', 1200); SVV_E.smp ||= await svvSample(n); const { a, sr } = SVV_E.smp; svvPlay(after ? svvApply(a, sr, svvRead()) : a, sr); } catch (e) { toast('⚠️ Écoute impossible : ' + (e.message || e)); } }
+function svvSet(P) { P = { ...SVV_Z, ...P }; [['p', P.p], ['f', P.f], ['w', P.w], ['b', P.b], ['g', P.g], ['s', P.s]].forEach(([k, v]) => { const e = $('svv-' + k); if (e) { e.value = v; svvLbl(k); } }); SVV_E.r = P.r || 'none'; document.querySelectorAll('#svv-room button').forEach(b => b.classList.toggle('on', b.dataset.r === SVV_E.r)); }
+function svvLbl(k) { const v = +$('svv-' + k).value, e = $('svv-' + k + 'v'); if (!e) return; e.textContent = k === 'p' ? `${v > 0 ? '+' : ''}${v} demi-ton${Math.abs(v) >= 2 ? 's' : ''}`.replace('.', ',') : k === 'f' ? `${v > 0 ? '+' : ''}${v} %` : k === 's' ? `× ${v.toFixed(2).replace('.', ',')}` : k === 'w' ? (v > 0.05 ? `plus chaude ${v.toFixed(1)}` : v < -0.05 ? `plus claire ${(-v).toFixed(1)}` : 'neutre').replace('.', ',') : v < 0.03 ? 'aucun' : `${Math.round(v * 100)} %`; }
+function svvOpen(n) { const P = { ...SVV_Z, ...(skv.vvP?.[n] || svvAll()[n] || {}) }; SVV_E = { n, r: P.r || 'none', smp: null }; const A = svvAll(), others = Object.keys(A).filter(k => k !== n && svvOk(A[k])), L = svvLip(n);
+  const row = (k, lab, min, max, st, hint) => `<div style="margin:6px 0"><div style="display:flex;justify-content:space-between;font-weight:700"><span>${lab}</span><span id="svv-${k}v" style="font-weight:600;opacity:.8"></span></div><input type="range" id="svv-${k}" min="${min}" max="${max}" step="${st}" style="width:100%" oninput="svvLbl('${k}')"><small class="mt">${hint}</small></div>`;
+  openM(`<h3>🎛️ Studio de voix — ${esc(n)}</h3><p class="mt" style="margin:0 0 6px">Transformez la voix de départ pour qu’elle devienne <b>celle de ${esc(n)}</b>. Le réglage est gardé : tous les épisodes auront la même voix.</p>
+  <p class="mt" style="font-weight:700;margin:6px 0 4px">Départ rapide</p><div class="afchips">${Object.entries(SVV_PRE).map(([k, [lab]]) => `<button type="button" onclick="svvSet(SVV_PRE.${k}[1])">${lab}</button>`).join('')}<button type="button" onclick="svvSet(SVV_Z)">↺ Voix d’origine</button></div>
+  ${row('p', '🎚️ Hauteur', -4, 4, 0.5, 'Plus grave ← → plus aiguë (la vitesse ne change pas).')}${row('f', '🧍 Timbre', -15, 15, 1, 'Voix plus « large » ← → plus « fine ». C’est ce qui change le plus la personne qu’on croit entendre.')}${row('w', '🔥 Chaleur', -1, 1, 0.1, 'Plus claire ← → plus chaude.')}${row('b', '🌬️ Souffle', 0, 1, 0.05, 'Un peu d’air dans la voix (âgée, fatiguée, intime).')}${row('g', '🪨 Grain', 0, 1, 0.05, 'Voix un peu éraillée (dur, vieux, fumeur).')}${row('s', '⏱️ Rythme', 0.9, 1.1, 0.01, 'Plus lent ← → plus rapide. Attention : plus lent = la voix peut dépasser la bouche.')}
+  <p class="mt" style="font-weight:700;margin:8px 0 4px">📍 Pièce</p><div class="afchips" id="svv-room">${Object.entries(SVV_ROOM).map(([k, lab]) => `<button type="button" data-r="${k}" onclick="SVV_E.r='${k}';document.querySelectorAll('#svv-room button').forEach(b=>b.classList.toggle('on',b.dataset.r==='${k}'))">${lab}</button>`).join('')}</div>
+  ${others.length ? `<p class="mt" style="font-weight:700;margin:8px 0 4px">📋 Reprendre un réglage enregistré</p><div class="afchips">${others.slice(0, 12).map(k => `<button type="button" onclick="svvSet(svvAll()[${esc(JSON.stringify(k))}])">${esc(k)}</button>`).join('')}</div>` : ''}
+  <div class="grid2" style="margin-top:10px"><button class="soft" onclick="svvHear(0)">▶️ Avant</button><button class="soft" onclick="svvHear(1)">▶️ Après</button></div>
+  ${L.length ? `<p class="mt" style="margin:8px 0 0">👄 Lèvres, maintenant : ${svvLipTxt(L)}</p>` : ''}
+  <button class="pill" style="width:100%;margin-top:8px" onclick="svvKeep()">💾 Garder et appliquer à ${esc(n)}</button><button class="soft" style="width:100%;margin-top:6px" onclick="try{SVV_SRC?.stop()}catch(e){};closeM()">Fermer</button>
+  <small class="mt" style="display:block;margin-top:6px">L’accent ne change pas : il vient de la voix de départ. « Ma voix » et l’animatrice ne sont jamais modifiées. Les droits restent ceux de la voix d’origine (Synthesys, Google…).</small>`); svvSet(P); }
+async function svvKeep() { const n = SVV_E.n, P = svvRead(); try { SVV_SRC?.stop(); } catch (e) {} svvSave(n, P); closeM(); await svvRedo(n); }
+// ---------- cadre dans « Voix de la vidéo »
+function svvNames() { const N = []; try { (svoNames() || []).forEach(n => N.includes(n) || N.push(n)); } catch (e) {} (skv?.scenes || []).forEach(s => { const w = svvWho(s); if (w && !N.includes(w)) N.push(w); }); return N; }
+function svvBox() { const N = svvNames(); if (!N.length) return ''; const L = svvLip();
+  return `<div class="box" id="svv-box"><h3 class="cvh">🎛️ Studio de voix</h3><small class="mt">Rendez chaque voix unique (Synthesys, Gemini, voix IA) : touchez un personnage pour régler sa voix.</small><div class="afchips" style="margin-top:6px">${N.map(n => { const P = svvProf(n), c = (skv.scenes || []).filter(s => svvWho(s) === n && s.vb).length; return `<button type="button" class="${P ? 'on' : ''}" onclick="svvOpen(${esc(JSON.stringify(n))})">🎛️ ${esc(n)} <small>${esc(svvSum(P || {}))}${c ? ` · ${c} voix` : ''}</small></button>`; }).join('')}</div>
+  <label style="display:flex;gap:8px;align-items:center;margin-top:6px;font-size:14px"><input type="checkbox" ${skv.vvAI === false ? '' : 'checked'} onchange="skv.vvAI=this.checked"> Appliquer aussi aux voix IA des personnages</label>${L.length ? `<p class="mt" style="margin:6px 0 0">👄 ${svvLipTxt(L)}</p>` : ''}</div>`; }
+(() => { const t0 = svTtsBox; svTtsBox = function () { let h = t0.apply(this, arguments); try { if (skv?.vmode !== 'scene') return h; const B = svvBox(); if (!B) return h; const k = h.indexOf('<div class="box" id="svx-box">'); return k >= 0 ? h.slice(0, k) + B + h.slice(k) : h + B; } catch (e) { return h; } }; })();
 
 // ===================== ✨ STYLE « ÉLÉGANT » POUR LES PLANNERS + 💍 PLANNER DE MARIAGE (c172) =====================
 // Style haut de gamme (comme les planners qui se vendent le mieux) : couleurs douces, titres en capitales fines (Cinzel),
