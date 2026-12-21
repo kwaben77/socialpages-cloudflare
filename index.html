@@ -21961,6 +21961,32 @@ async function sbGo() { const key = sbKey(), L = sbShots(), C = SB.clip[key] || 
   else if (c.tool === 'pod') { if (miss.length) { const V = pvvV(), l0 = pvvList, s0 = pvvShots, L0 = l0(), S0 = s0().slice(), keep = L0.map((x, i) => i).filter(i => C[i]); pvvList = () => keep.map(i => L0[i]); pvvShots = () => keep.map(i => S0[i]); try { await pvvGo(files); } finally { pvvList = l0; pvvShots = s0; } } else if (files.length > SVS_MAX) return toast(`Trop de clips pour une seule vidéo sur cet appareil (${SVS_MAX} max) : utilisez les boutons « Partie 1, Partie 2 » du Podcast vivant.`, 6000); else await pvvGo(files); }
   else { if (miss.length) return toast(`Série : il faut les ${L.length} clips de la partie (manque ${miss.join(', ')}).`, 5000); svzToClips(c.k, c.p); svyD.files = files; await svyGo(); } }
 
+// ===== c200 : 💾 brouillons des formulaires ✨ Générer (svuG) + 💾 Mes podcasts =====
+// Tout ce qui est tapé (champs, réponse de ChatGPT, réglages du Podcast vivant) est gardé dans le téléphone.
+const SVB = { t: 0, k: '' };
+const svbClean = V => { try { return JSON.parse(JSON.stringify(V || {}, (k, v) => (v instanceof Blob || typeof v === 'function') ? undefined : v)); } catch (e) { return {}; } };
+const svbPods = () => { try { return JSON.parse(localStorage.getItem('sp_pods') || '[]') || []; } catch (e) { return []; } };
+const svbPodsPut = A => { try { localStorage.setItem('sp_pods', JSON.stringify(A)); return true; } catch (e) { toast('⚠️ Mémoire pleine : supprimez un ancien podcast.'); return false; } };
+const svbHas = V => !!(V && (V.a || V.b || V.sujet || V.prod || V.rep));
+const svbName = V => (V.sujet || '').trim() || [V.a, V.b].filter(Boolean).join(' & ') || 'Podcast sans titre';
+const svbId = () => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+function svbSave(k = SVB.k) { if (!k || !svuG[k]) return; let D = {}; try { D = JSON.parse(localStorage.getItem('sp_svug') || '{}') || {}; } catch (e) {}
+  const V = svuG[k]; if (k === 'podcast') { V._id ||= svbId(); if (svbHas(V)) { const A = svbPods(), i = A.findIndex(p => p.id === V._id), it = { id: V._id, d: Date.now(), V: svbClean(V) }; if (i >= 0) A[i] = it; else A.unshift(it); svbPodsPut(A.slice(0, 30)); } }
+  D[k] = svbClean(V); try { localStorage.setItem('sp_svug', JSON.stringify(D)); } catch (e) {} }
+const svbSoon = () => { clearTimeout(SVB.t); SVB.t = setTimeout(() => svbSave(), 400); };
+// au démarrage : on reprend les brouillons
+(() => { try { const D = JSON.parse(localStorage.getItem('sp_svug') || '{}') || {}; Object.keys(D).forEach(k => { if (!svuG[k]) svuG[k] = D[k]; }); } catch (e) {} })();
+// toute frappe, tout clic ou tout choix dans un formulaire ✨ Générer est gardé
+['input', 'change', 'click'].forEach(ev => document.addEventListener(ev, e => { if (SVB.k && e.target?.closest?.('#modal-box') && $('svb-k')) svbSoon(); }, true));
+function svbBar() { const V = pvvV(), A = svbPods(), cur = V._id; const dt = t => new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+  return `<div style="margin:6px 0 10px;padding:8px 10px;border:1.5px solid #E5E7EB;border-radius:12px;background:#F9FAFB"><div style="display:flex;align-items:center;gap:6px"><b style="flex:1;white-space:nowrap">💾 Mes podcasts</b><button type="button" class="soft" style="padding:4px 10px" onclick="svbNew()">➕ Nouveau</button>${A.some(p => p.id === cur) ? `<button type="button" class="soft" style="padding:4px 10px;color:#DC2626" onclick="svbDel('${cur}')">🗑️ Supprimer</button>` : ''}</div>
+    ${A.length ? `<div class="afchips" style="margin-top:6px;max-height:110px;overflow:auto">${A.map(p => `<button type="button" class="${p.id === cur ? 'on' : ''}" onclick="svbOpen('${p.id}')">${esc(svbName(p.V).slice(0, 28))} · ${dt(p.d)}</button>`).join('')}</div>` : ''}
+    <small class="mt">Enregistré tout seul dans ce téléphone pendant que vous écrivez.</small></div>`; }
+function svbOpen(id) { svbSave('podcast'); const p = svbPods().find(x => x.id === id); if (!p) return; svuG.podcast = svbClean(p.V); svuG.podcast._id = id; svbSave('podcast'); svuGpt('podcast'); }
+function svbNew() { svbSave('podcast'); svuG.podcast = { _id: svbId() }; svbSave('podcast'); svuGpt('podcast'); toast('➕ Nouveau podcast : l’ancien est gardé dans « Mes podcasts ».', 3500); }
+function svbDel(id) { const p = svbPods().find(x => x.id === id); if (!p || !confirm(`Supprimer le podcast « ${svbName(p.V)} » ?`)) return; svbPodsPut(svbPods().filter(x => x.id !== id)); if (svuG.podcast?._id === id) svuG.podcast = { _id: svbId() }; svbSave('podcast'); svuGpt('podcast'); toast('🗑️ Podcast supprimé.'); }
+(() => { const g0 = svuGpt; svuGpt = function (k) { const r = g0.apply(this, arguments); try { if (SVU_G[k]) { SVB.k = k; const B = $('modal-box'); if (B && !$('svb-k')) { const d = document.createElement('div'); d.id = 'svb-k'; if (k === 'podcast') d.innerHTML = svbBar(); const h = B.querySelector('h3'), p = h?.nextElementSibling; (p || h)?.after(d); } svbSave(k); } } catch (e) {} return r; }; })();
+
 // ===================== ✨ STYLE « ÉLÉGANT » POUR LES PLANNERS + 💍 PLANNER DE MARIAGE (c172) =====================
 // Style haut de gamme (comme les planners qui se vendent le mieux) : couleurs douces, titres en capitales fines (Cinzel),
 // un mot en écriture manuscrite (Great Vibes), étiquettes en petites capitales espacées (Montserrat), traits fins, cases rondes,
