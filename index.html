@@ -3334,7 +3334,7 @@ function cmCheck(err) { const C = CM.cart; if (!C.items.length) return; const cl
     <button class="pill" style="width:100%;padding:15px;font-size:17px;margin-top:6px" onclick="cmSell()">✅ Valider la vente</button>
     <div class="grid2" style="margin-top:8px"><button class="soft" onclick="closeM()">← Continuer</button><button class="soft" style="color:#B91C1C" onclick="CM.cart=cmNewCart();closeM();bizRender()">🗑️ Vider</button></div>`); }
 function cmQ(k, d, v) { const i = CM.cart.items[k]; if (!i) return; i.qty = d ? Math.max(0, r2(i.qty + d)) : Math.max(0, r2(+v || 0)); if (!i.qty) CM.cart.items.splice(k, 1); if (!CM.cart.items.length) { closeM(); bizRender(); return; } cmCheck(); cmGrid(); cmBarUp(); }
-function cmCurSet(c) { const C = CM.cart; if (c === C.cur) return; if (!(+biz.pro.rate > 0)) { toast('Réglez d’abord le taux $ → FC dans « Entreprise ».'); return cmCheck(); } C.items.forEach(i => i.price = cmRound(conv(i.price, C.cur, c), c)); C.cur = c; cmCheck(); cmBarUp(); }
+function cmCurSet(c) { const C = CM.cart; if (c === C.cur) return; if (!(+biz.pro.rate > 0)) { toast(`Réglez d’abord le taux ${CUR.USD.s} → ${CUR.CDF.s} dans « Entreprise ».`); return cmCheck(); } C.items.forEach(i => i.price = cmRound(conv(i.price, C.cur, c), c)); C.cur = c; cmCheck(); cmBarUp(); }
 async function cmSell() { const C = CM.cart; C.items = C.items.filter(i => i.qty > 0 && i.price > 0); if (!C.items.length) return cmCheck('Chaque article doit avoir un prix.');
   if (C.mode === 'Crédit' && !C.client.trim()) return cmCheck('Pour un crédit, écrivez le nom du client.');
   const now = new Date().toISOString(), y = new Date().getFullYear(), k = 'T' + y; biz.seq[k] = (biz.seq[k] || 0) + 1; const num = `R-${y}-${String(biz.seq[k]).padStart(4, '0')}`, tot = cmCartTot(C);
@@ -5619,7 +5619,7 @@ async function docRender(d) {
         x.fillText(l, bx + 20, ty + (big ? 42 : 30)); x.textAlign = 'right'; x.fillText(v, W - M - 20, ty + (big ? 42 : 30)); x.textAlign = 'left'; ty += big ? 72 : 42; };
       line('Sous-total', fmtM(c.sub, cur)); if (c.disc) line('Remise', '-' + fmtM(c.disc, cur)); if (c.tva) line(`TVA (${d.tva} %)`, fmtM(c.tva, cur)); line('TOTAL', fmtM(c.total, cur), 1, 1);
       if (d.type === 'FAC' && c.paid > 0) { line('Déjà payé', fmtM(c.paid, cur)); line('Reste à payer', fmtM(c.rest, cur), 1); }
-      const other = cur === 'USD' ? 'CDF' : 'USD'; if (+P.rate) { x.font = F('italic', 19); x.fillStyle = '#6B7280'; x.textAlign = 'right'; x.fillText(`Soit ${fmtM(conv(c.total, cur, other), other)} (1 $ = ${P.rate} FC)`, W - M, ty + 18); x.textAlign = 'left'; ty += 34; }
+      const other = cur === 'USD' ? 'CDF' : 'USD'; if (+P.rate) { x.font = F('italic', 19); x.fillStyle = '#6B7280'; x.textAlign = 'right'; x.fillText(`Soit ${fmtM(conv(c.total, cur, other), other)} (1 ${CUR.USD.s} = ${P.rate} ${CUR.CDF.s})`, W - M, ty + 18); x.textAlign = 'left'; ty += 34; }
       // montant en lettres
       x.fillStyle = '#111827'; x.font = F('bold', 20); x.fillText(d.type === 'REC' ? 'Reçu la somme de :' : `Arrêtée la présente ${d.type === 'PRO' ? 'facture proforma' : 'facture'} à la somme de :`, M, y + 30);
       x.font = F('italic', 22); x.fillStyle = '#374151'; vidWrap(x, mWords(c.total, cur) + '.', bx - M - 40, 4).forEach((l, k) => x.fillText(l, M, y + 64 + k * 30));
@@ -22290,37 +22290,99 @@ function pvvLis(i, who) { const p = pvvPropK(who), L = p === 'carnet' ? ['notes'
   return `<div style="margin:6px 0"><small class="mt" style="font-weight:700">🤲 Gestes du podcast</small><div class="afchips" style="margin-top:3px">${ch(m === 'vivant', "pvvSet('gpose',2)", '🎤 Vivants (vraie interview)')}${ch(m === 'pose', "pvvSet('gpose',1)", '🧘 Posés')}${ch(m === 'style', "pvvSet('gpose',0)", '🗣️ Comme le style des gestes')}</div>
   <small class="mt">${m === 'vivant' ? 'Celui qui parle « pense avec ses mains » (main sur la poitrine, main ouverte, compte deux points…), regarde l’autre ; celui qui écoute a une occupation (prend des notes, main au menton, hoche la tête). Jamais la main devant la bouche.' : m === 'pose' ? 'Mains au repos, un seul geste lent, jamais sur le visage ; après la phrase, la personne reste calme et sourit.' : ''}</small>${m === 'style' && typeof gstStyleBox === 'function' ? gstStyleBox('pod') : ''}${props('propA', N.a)}${props('propB', N.b)}</div>`; }; })();
 
-// ===================== c208 : 💵 CAISSE — VRAI BÉNÉFICE =====================
-// Avant : « Bénéfice du jour » = argent entré − argent sorti (achats de stock compris) : ce n'était pas un bénéfice.
-// Maintenant : Bénéfice sur ventes = prix de vente − prix d'achat des articles vendus (ex. riz acheté 18 $, vendu 19,50 $ → 1,50 $) ;
-// Dépenses = sorties SANS les achats de stock (sinon la marchandise serait comptée deux fois) ; Bénéfice net = bénéfice sur ventes − dépenses ;
-// Reste en caisse = tout l'argent entré − tout l'argent sorti (l'ancien chiffre, sous son vrai nom).
-function cashSum2(from, to) { const C = biz.pro.cur, cv = (v, c) => { const r = conv(v, c, C); return r == null || isNaN(r) ? v : r; }; let i = 0, o = 0, stk = 0, exp = 0, prof = 0, miss = 0, man = 0;
-  const mv = (typeof CM === 'object' && Array.isArray(CM.mv) ? CM.mv : []).filter(m => m.t === 'sale' && m.day >= from && m.day <= to), nums = new Set(mv.map(m => m.num));
-  mv.forEach(m => { if (m.profit != null) prof += cv(m.profit, m.cur); if (m.miss) miss++; });
-  (biz.cash || []).forEach(x => { const d = (typeof cmDay === 'function' ? cmDay(x.date) : x.date.slice(0, 10)); if (d < from || d > to) return; const v = cv(x.amt, x.cur);
-    if (x.type === 'in') { i += v; if (!x.doc || !nums.has(x.doc)) man++; } else { o += v; if (x.stk) stk += v; else exp += v; } });
-  return { i: r2(i), o: r2(o), reste: r2(i - o), stk: r2(stk), exp: r2(exp), prof: r2(prof), net: r2(prof - exp), miss, man, n: mv.length }; }
+// ===================== c209 : 🌍 MONNAIES (Mon commerce) =====================
+// Simple : chaque commerce a 2 monnaies, comme avant — une « devise forte » (Dollar ou Euro) et sa « monnaie locale »
+// (Franc congolais, rwandais, burundais, CFA, Shilling, Kwacha, Naira…) avec un taux. En interne les cases restent
+// 'USD' (devise forte) et 'CDF' (monnaie locale) : tout l'existant continue de marcher ; seuls le nom, le symbole,
+// les décimales et le montant en lettres changent selon le choix.
+const LOC = {
+  CDF: ['FC', 'Franc congolais (CDF)', 0, ['franc', 'francs'], 'congolais', 'congolais'], RWF: ['FRw', 'Franc rwandais (RWF)', 0, ['franc', 'francs'], 'rwandais', 'rwandais'],
+  BIF: ['FBu', 'Franc burundais (BIF)', 0, ['franc', 'francs'], 'burundais', 'burundais'], XAF: ['FCFA', 'Franc CFA – Afrique centrale (XAF)', 0, ['franc', 'francs'], 'CFA', 'CFA'],
+  XOF: ['FCFA', 'Franc CFA – Afrique de l’Ouest (XOF)', 0, ['franc', 'francs'], 'CFA', 'CFA'], GNF: ['FG', 'Franc guinéen (GNF)', 0, ['franc', 'francs'], 'guinéen', 'guinéens'],
+  TZS: ['TSh', 'Shilling tanzanien (TZS)', 0, ['shilling', 'shillings'], 'tanzanien', 'tanzaniens'], KES: ['KSh', 'Shilling kényan (KES)', 0, ['shilling', 'shillings'], 'kényan', 'kényans'],
+  UGX: ['USh', 'Shilling ougandais (UGX)', 0, ['shilling', 'shillings'], 'ougandais', 'ougandais'], ZMW: ['K', 'Kwacha zambien (ZMW)', 2, ['kwacha', 'kwachas'], 'zambien', 'zambiens'],
+  AOA: ['Kz', 'Kwanza angolais (AOA)', 2, ['kwanza', 'kwanzas'], 'angolais', 'angolais'], NGN: ['₦', 'Naira nigérian (NGN)', 0, ['naira', 'nairas'], 'nigérian', 'nigérians'],
+  GHS: ['GH₵', 'Cedi ghanéen (GHS)', 2, ['cedi', 'cedis'], 'ghanéen', 'ghanéens'], ZAR: ['R', 'Rand sud-africain (ZAR)', 2, ['rand', 'rands'], 'sud-africain', 'sud-africains'],
+  MGA: ['Ar', 'Ariary malgache (MGA)', 0, ['ariary', 'ariary'], 'malgache', 'malgaches'], MAD: ['DH', 'Dirham marocain (MAD)', 2, ['dirham', 'dirhams'], 'marocain', 'marocains'],
+  ETB: ['Br', 'Birr éthiopien (ETB)', 2, ['birr', 'birrs'], 'éthiopien', 'éthiopiens'], HTG: ['G', 'Gourde haïtienne (HTG)', 2, ['gourde', 'gourdes'], 'haïtienne', 'haïtiennes'] };
+const HARD = { USD: ['$', 'Dollar américain (USD)', ['dollar', 'dollars'], 'américain', 'américains', ['cent', 'cents']], EUR: ['€', 'Euro (EUR)', ['euro', 'euros'], '', '', ['centime', 'centimes']] };
+const curL = () => LOC[biz?.pro?.loc] ? biz.pro.loc : 'CDF', curH = () => HARD[biz?.pro?.hard] ? biz.pro.hard : 'USD';
+function curApply() { try { const L = LOC[curL()], H = HARD[curH()]; CUR.USD.s = H[0]; CUR.USD.n = H[1]; CUR.CDF.s = L[0]; CUR.CDF.n = L[1]; } catch (e) {} }
+function fmtM(v, cur = 'USD') { v = r2(v); const neg = v < 0; v = Math.abs(v); const dec = cur === 'CDF' ? (LOC[curL()][2] ? (v % 1 ? 2 : 0) : 0) : (v % 1 ? 2 : 0);
+  const s = v.toFixed(dec).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, ' '); return (neg ? '-' : '') + s + ' ' + (CUR[cur] || CUR.USD).s; }
+function mWords(v, cur) { v = r2(v); const e = Math.floor(v), c = Math.round((v - e) * 100), pl = e > 1;
+  let s, sub = null; if (cur === 'CDF') { const L = LOC[curL()]; s = `${nWords(e)} ${L[3][pl ? 1 : 0]}${L[4] ? ' ' + (pl ? L[5] : L[4]) : ''}`; if (L[2]) sub = ['centime', 'centimes']; }
+  else { const H = HARD[curH()]; s = `${nWords(e)} ${H[2][pl ? 1 : 0]}${H[3] ? ' ' + (pl ? H[4] : H[3]) : ''}`; sub = H[5]; }
+  if (c && sub) s += ` et ${nWords(c)} ${sub[c > 1 ? 1 : 0]}`; return s.charAt(0).toUpperCase() + s.slice(1); }
+(() => { const r0 = bizRender; bizRender = function () { curApply(); return r0.apply(this, arguments); }; })();
+// réglages « Entreprise » : choix des 2 monnaies, juste au-dessus de « Monnaie principale »
+function curSet(k, v) { biz.pro[k] = v; curApply(); bizSave(); const s = $('b-cur'); if (s) [...s.options].forEach(o => { if (CUR[o.value]) o.textContent = CUR[o.value].n; }); const l = $('b-rate')?.previousElementSibling; if (l) l.textContent = `Taux : 1 ${CUR.USD.s} = ? ${CUR.CDF.s}`; toast(`💱 ${CUR.USD.n} et ${CUR.CDF.n}`); }
+(() => { const p0 = bizPro; bizPro = function (el) { curApply(); const r = p0.apply(this, arguments); try { const s = $('b-cur'), g = s?.closest('.grid2'); if (g && !$('b-loc')) { const d = document.createElement('div'); d.className = 'grid2';
+  d.innerHTML = `<div class="fg"><label>🌍 Monnaie locale</label><select id="b-loc" onchange="curSet('loc',this.value)">${Object.entries(LOC).map(([k, L]) => `<option value="${k}" ${curL() === k ? 'selected' : ''}>${L[1]}</option>`).join('')}</select></div><div class="fg"><label>💪 Devise forte</label><select id="b-hard" onchange="curSet('hard',this.value)">${Object.entries(HARD).map(([k, H]) => `<option value="${k}" ${curH() === k ? 'selected' : ''}>${H[1]}</option>`).join('')}</select></div>`;
+  g.before(d); const l = $('b-rate')?.previousElementSibling; if (l) l.textContent = `Taux : 1 ${CUR.USD.s} = ? ${CUR.CDF.s}`; } } catch (e) {} return r; }; })();
+
+// ===================== c208–c209 : 💵 CAISSE — VRAI BÉNÉFICE, UNE SEULE SOURCE, ANNULER UNE VENTE =====================
+// Ventes et bénéfice viennent des MÊMES reçus de vente (🛒 Vendre) : ex. riz acheté 18 $, vendu 19,50 $ → 1,50 $ par sac.
+// Les entrées notées à la main (➕ Vente, factures, remboursements) sont montrées à part (« Autres entrées »).
+// Dépenses = sorties SANS les achats de stock (sinon la marchandise compterait deux fois). Bénéfice net = bénéfice − dépenses.
+// Reste en caisse = tout l'argent entré − tout l'argent sorti. Chaque monnaie est comptée à part (pas de conversion).
+const cxAdd = (o, c, v) => { o[c] = r2((o[c] || 0) + (+v || 0)); };
+const cxSub = (a, b) => { const o = { ...a }; Object.keys(b).forEach(c => cxAdd(o, c, -b[c])); return o; };
+function caisseData(from, to) { const day = x => (typeof cmDay === 'function' ? cmDay(x) : String(x).slice(0, 10));
+  const S = (typeof CM === 'object' && Array.isArray(CM.mv) ? CM.mv : []).filter(m => m.t === 'sale' && m.day >= from && m.day <= to), nums = new Set(S.map(m => m.num));
+  const R = { sales: S, by: {}, cred: {}, prof: {}, miss: 0, man: {}, exp: {}, stk: {}, inn: {}, out: {} };
+  S.forEach(m => { cxAdd(R.by, m.cur, m.total); if (m.mode === 'Crédit') cxAdd(R.cred, m.cur, m.total); if (m.profit != null) cxAdd(R.prof, m.cur, m.profit); if (m.miss) R.miss++; });
+  (biz.cash || []).forEach(x => { const d = day(x.date); if (d < from || d > to) return; if (x.type === 'in') { cxAdd(R.inn, x.cur, x.amt); if (!x.doc || !nums.has(x.doc)) cxAdd(R.man, x.cur, x.amt); } else { cxAdd(R.out, x.cur, x.amt); cxAdd(x.stk ? R.stk : R.exp, x.cur, x.amt); } });
+  R.net = cxSub(R.prof, R.exp); R.reste = cxSub(R.inn, R.out); return R; }
+// (gardé pour compatibilité avec la c208)
+function cashSum2(from, to) { const R = caisseData(from, to), C = biz.pro.cur, t = o => r2(Object.entries(o).reduce((a, [c, v]) => a + (c === C ? v : (conv(v, c, C) || 0)), 0)); return { i: t(R.inn), o: t(R.out), reste: t(R.reste), stk: t(R.stk), exp: t(R.exp), prof: t(R.prof), net: t(R.net), miss: R.miss, man: Object.keys(R.man).length, n: R.sales.length }; }
+const cxNeg = o => Object.values(o).some(v => v < -0.004);
 function bizCaisse(el) {
-  const C = biz.pro.cur, t = today(), m0 = t.slice(0, 8) + '01', D = cashSum2(t, t), M = cashSum2(m0, t);
+  const t = today(), m0 = t.slice(0, 8) + '01', D = caisseData(t, t), M = caisseData(m0, t), C = biz.pro.cur;
   const days = [...Array(7)].map((_, k) => { const d = new Date(Date.now() - (6 - k) * 864e5).toISOString().slice(0, 10); return { d, v: cashSum(d, d).i }; }), mx = Math.max(1, ...days.map(x => x.v));
-  const owed = biz.cli.reduce((a, c) => a + Math.max(0, cliBal(c)), 0);
-  const warn = S => [S.miss ? `${S.miss} vente${S.miss > 1 ? 's' : ''} avec des articles sans prix d’achat` : '', S.man ? `${S.man} entrée${S.man > 1 ? 's' : ''} notée${S.man > 1 ? 's' : ''} à la main (➕ Vente, factures, remboursements…)` : ''].filter(Boolean).join(' · ');
-  const wD = warn(D), wM = warn(M);
-  el.innerHTML = `<button type="button" class="cmban" style="background:#EFF6FF;color:#1D4ED8" onclick="cmBilan(cmToday())">📄 Bilan du jour : voir, imprimer, envoyer sur WhatsApp →</button><div class="bizcards"><div class="bizcard g"><small>Ventes aujourd’hui</small><b>${fmtM(D.i, C)}</b></div><div class="bizcard r"><small>Dépenses aujourd’hui</small><b>${fmtM(D.exp, C)}</b>${D.stk ? `<small style="font-size:11px">+ achats de stock : ${fmtM(D.stk, C)}</small>` : ''}</div>
-    <div class="bizcard ${D.prof >= 0 ? 'g' : 'r'}"><small>Bénéfice sur ventes</small><b>${fmtM(D.prof, C)}</b><small style="font-size:11px">prix de vente − prix d’achat</small></div><div class="bizcard ${D.net >= 0 ? 'g' : 'r'}"><small>Bénéfice net du jour</small><b>${fmtM(D.net, C)}</b><small style="font-size:11px">bénéfice sur ventes − dépenses</small></div>
-    <div class="bizcard wide" style="background:#F9FAFB;border-color:#E5E7EB"><small>💵 Reste en caisse aujourd’hui (tout ce qui est entré − tout ce qui est sorti)</small><b style="color:${D.reste >= 0 ? '#111827' : '#DC2626'}">${fmtM(D.reste, C)}</b></div></div>
-    ${wD ? `<p style="margin:6px 2px 0;font-size:12px;color:#92400E;background:#FFFBEB;border-radius:10px;padding:7px 9px">⚠️ Bénéfice incomplet : ${wD}. Leur bénéfice n’est pas compté. Mettez le prix d’achat dans 📦 Articles et vendez avec la caisse de 🛒 Vendre.</p>` : ''}
+  const owed = biz.cli.reduce((a, c) => a + Math.max(0, cliBal(c)), 0), mo = (o, e = '0') => cmMoney(o, e);
+  el.innerHTML = `<button type="button" class="cmban" style="background:#EFF6FF;color:#1D4ED8" onclick="cmBilan(cmToday())">📄 Bilan du jour : voir, imprimer, envoyer sur WhatsApp →</button>
+    <div class="bizcards"><div class="bizcard g"><small>Ventes aujourd’hui (${D.sales.length})</small><b>${mo(D.by)}</b>${Object.keys(D.cred).length ? `<small style="font-size:11px">dont à crédit : ${mo(D.cred)}</small>` : ''}</div><div class="bizcard r"><small>Dépenses aujourd’hui</small><b>${mo(D.exp)}</b>${Object.keys(D.stk).length ? `<small style="font-size:11px">+ achats de stock : ${mo(D.stk)}</small>` : ''}</div>
+    <div class="bizcard ${cxNeg(D.prof) ? 'r' : 'g'}"><small>Bénéfice sur ventes</small><b>${mo(D.prof)}</b><small style="font-size:11px">prix de vente − prix d’achat</small></div><div class="bizcard ${cxNeg(D.net) ? 'r' : 'g'}"><small>Bénéfice net du jour</small><b>${mo(D.net)}</b><small style="font-size:11px">bénéfice sur ventes − dépenses</small></div>
+    <div class="bizcard wide" style="background:#F9FAFB;border-color:#E5E7EB"><small>💵 Reste en caisse aujourd’hui (tout l’argent entré − tout l’argent sorti)</small><b style="color:${cxNeg(D.reste) ? '#DC2626' : '#111827'}">${mo(D.reste)}</b>${Object.keys(D.man).length ? `<small style="font-size:11px">dont autres entrées sans article (➕ Vente, factures…) : ${mo(D.man)}</small>` : ''}</div></div>
+    <button type="button" class="soft" style="width:100%;margin-top:8px" onclick="caisseDetail('${t}','${t}')">🔎 Voir le détail des ventes et du bénéfice</button>
+    ${D.miss ? `<p style="margin:6px 2px 0;font-size:12px;color:#92400E;background:#FFFBEB;border-radius:10px;padding:7px 9px">⚠️ ${D.miss} vente${D.miss > 1 ? 's' : ''} avec des articles sans prix d’achat : leur bénéfice n’est pas compté. Mettez le prix d’achat dans 📦 Articles.</p>` : ''}
     <div class="box"><div class="row"><b>Ce mois-ci</b><small class="mt">${new Date().toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}</small></div>
-      <div class="bizm"><span>Ventes <b>${fmtM(M.i, C)}</b></span><span>Dépenses <b>${fmtM(M.exp, C)}</b></span><span>Bénéfice sur ventes <b class="${M.prof >= 0 ? 'ok' : 'ko'}">${fmtM(M.prof, C)}</b></span><span>Bénéfice net <b class="${M.net >= 0 ? 'ok' : 'ko'}">${fmtM(M.net, C)}</b></span><span>Achats de stock <b>${fmtM(M.stk, C)}</b></span><span>Reste en caisse <b class="${M.reste >= 0 ? 'ok' : 'ko'}">${fmtM(M.reste, C)}</b></span></div>
-      ${wM ? `<small class="mt">⚠️ ${wM} : bénéfice non compté.</small>` : ''}
+      <div class="bizm"><span>Ventes (${M.sales.length}) <b>${mo(M.by)}</b></span><span>Dépenses <b>${mo(M.exp)}</b></span><span>Bénéfice sur ventes <b class="${cxNeg(M.prof) ? 'ko' : 'ok'}">${mo(M.prof)}</b></span><span>Bénéfice net <b class="${cxNeg(M.net) ? 'ko' : 'ok'}">${mo(M.net)}</b></span><span>Achats de stock <b>${mo(M.stk)}</b></span><span>Reste en caisse <b class="${cxNeg(M.reste) ? 'ko' : 'ok'}">${mo(M.reste)}</b></span></div>
+      <button type="button" class="soft" style="width:100%;margin:4px 0 8px;padding:6px" onclick="caisseDetail('${m0}','${t}')">🔎 Détail du mois</button>
       <div class="bizbars">${days.map(x => `<div title="${fdate(x.d)} : ${fmtM(x.v, C)}"><i style="height:${Math.max(3, x.v / mx * 100)}%"></i><small>${new Date(x.d + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'short' }).slice(0, 3)}</small></div>`).join('')}</div>
       ${owed > 0 ? `<p class="bizowe" onclick="bizTab='carnet';bizRender()">📒 Vos clients vous doivent <b>${fmtM(owed, C)}</b> →</p>` : ''}</div>
-    <div class="grid2"><button class="pill" onclick="cashModal('in')">➕ Vente</button><button class="soft" style="background:#FEE2E2;color:#991B1B" onclick="cashModal('out')">➖ Dépense</button></div>
+    <div class="grid2"><button class="pill" onclick="cashModal('in')">➕ Autre entrée</button><button class="soft" style="background:#FEE2E2;color:#991B1B" onclick="cashModal('out')">➖ Dépense</button></div>
+    <small class="mt" style="display:block;margin-top:4px">Pour une vente avec bénéfice, utilisez 🛒 Vendre. « ➕ Autre entrée » = argent reçu sans article (service, remboursement…).</small>
     <h3 style="margin:16px 0 8px">Derniers mouvements</h3>
-    ${biz.cash.length ? biz.cash.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 60).map(x => `<div class="bizrow"><span class="bizdot ${x.type}">${x.type === 'in' ? '↑' : '↓'}</span><div><b>${esc(x.note || (x.type === 'in' ? 'Vente' : 'Dépense'))}</b><small>${fdate(x.date.slice(0, 10))}${x.doc ? ' · ' + esc(x.doc) : ''}${x.stk ? ' · 📦 achat de stock' : ''}</small></div><b class="${x.type === 'in' ? 'ok' : 'ko'}">${x.type === 'in' ? '+' : '-'}${fmtM(x.amt, x.cur)}</b><button type="button" class="bizdel" onclick="cashDel('${x.id}')" aria-label="Supprimer">🗑️</button></div>`).join('')
-      : empty('📊', 'Aucun mouvement', 'Ajoutez une vente ou une dépense. Les factures payées s’ajoutent toutes seules.')}`;
+    ${biz.cash.length ? biz.cash.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 60).map(x => `<div class="bizrow"><span class="bizdot ${x.type}">${x.type === 'in' ? '↑' : '↓'}</span><div><b>${esc(x.note || (x.type === 'in' ? 'Entrée' : 'Dépense'))}</b><small>${fdate(x.date.slice(0, 10))}${x.doc ? ' · ' + esc(x.doc) : ''}${x.stk ? ' · 📦 achat de stock' : ''}</small></div><b class="${x.type === 'in' ? 'ok' : 'ko'}">${x.type === 'in' ? '+' : '-'}${fmtM(x.amt, x.cur)}</b><button type="button" class="bizdel" onclick="cashDel('${x.id}')" aria-label="Supprimer">🗑️</button></div>`).join('')
+      : empty('📊', 'Aucun mouvement', 'Vendez avec 🛒 Vendre, ou ajoutez une dépense. Les factures payées s’ajoutent toutes seules.')}`;
 }
+// ---- 🔎 détail : chaque vente, chaque article : vente − achat = bénéfice
+function caisseDetail(from, to) { const R = caisseData(from, to), L = R.sales.slice().sort((a, b) => b.date.localeCompare(a.date));
+  openM(`<h3>🔎 Détail ${from === to ? 'du ' + fdate(from) : 'du ' + fdate(from) + ' au ' + fdate(to)}</h3>
+    <div class="bizcards"><div class="bizcard g"><small>Ventes (${L.length})</small><b>${cmMoney(R.by)}</b></div><div class="bizcard ${cxNeg(R.prof) ? 'r' : 'g'}"><small>Bénéfice sur ventes</small><b>${cmMoney(R.prof)}</b></div></div>
+    <div style="max-height:58vh;overflow:auto;margin-top:8px">${L.length ? L.map(m => `<div class="box" style="padding:10px 12px;margin:8px 0"><div class="row"><b>${esc(m.num)}</b><small class="mt">${fdate(m.day)} ${typeof cmHM === 'function' ? cmHM(m.date) : ''} · ${esc(m.mode)}${m.client ? ' · ' + esc(m.client) : ''}</small></div>
+      ${(m.items || []).map(i => { const v = r2(i.qty * i.price), a = i.buy != null ? r2(i.qty * i.buy) : null; return `<div style="font-size:13px;margin:4px 0">• <b>${esc(i.name)}</b> × ${i.qty} : vente ${fmtM(v, m.cur)} − ${a != null ? `achat ${fmtM(a, m.cur)} = <b style="color:${v - a < 0 ? '#DC2626' : '#16A34A'}">${fmtM(v - a, m.cur)}</b>` : '<span style="color:#B45309">achat inconnu</span>'}</div>`; }).join('')}
+      <div class="row" style="margin-top:6px"><small>Total ${fmtM(m.total, m.cur)} · bénéfice <b>${m.profit != null ? fmtM(m.profit, m.cur) : '—'}</b>${m.mode === 'Crédit' ? ' · 📒 à crédit' : ''}</small><button type="button" class="soft" style="padding:4px 9px;font-size:12px;color:#DC2626" onclick="cmCancelSale('${m.id}')">🗑️ Annuler la vente</button></div></div>`).join('') : empty('🛒', 'Aucune vente', 'Les ventes faites avec 🛒 Vendre apparaissent ici.')}</div>
+    ${Object.keys(R.man).length ? `<small class="mt">Autres entrées sans article (➕, factures, remboursements) : ${cmMoney(R.man)} — pas de bénéfice calculé.</small>` : ''}
+    <button class="soft" style="width:100%;margin-top:10px" onclick="closeM()">Fermer</button>`); }
+// ---- 🗑️ annuler une vente : le stock revient, l'argent sort de la caisse (ou du carnet), le bénéfice est retiré
+async function cmCancelSale(id, noAsk) { const m = CM.mv.find(x => x.id === id && x.t === 'sale'); if (!m) return toast('Vente introuvable.');
+  if (!noAsk && !confirm(`Annuler la vente ${m.num} (${fmtM(m.total, m.cur)}) ?\n\n• le stock revient dans 📦 Articles\n• l’argent est retiré de la caisse${m.mode === 'Crédit' ? ' (et du carnet du client)' : ''}\n• son bénéfice est retiré`)) return false;
+  for (const i of m.items || []) { const a = i.aid && CM.art.find(x => x.id === i.aid); if (!a) continue; a.sold = Math.max(0, r2((a.sold || 0) - i.qty)); if (a.qty != null) { a.qty = r2(a.qty + i.qty); if (a.pid) { a.dirty = 1; try { stockSet(a.pid, a.qty, true).then(ok => { if (ok) { delete a.dirty; cmArtPut(a); } }, () => {}); } catch (e) {} } } await cmArtPut(a); }
+  biz.cash = (biz.cash || []).filter(x => x.doc !== m.num); (biz.cli || []).forEach(c => { c.ops = (c.ops || []).filter(o => o.doc !== m.num); });
+  const T = (biz.tix || []).find(x => x.id === m.tixId); if (T) T.annule = 1;
+  CM.mv = CM.mv.filter(x => x.id !== m.id); try { await cmTx('mv', 'readwrite', s => { s.delete(m.id); }); } catch (e) {}
+  bizSave(); toast(`🗑️ Vente ${m.num} annulée : stock remis, bénéfice retiré.`, 4500); closeM(); bizRender(); return true; }
+// supprimer une ligne de reçu dans la caisse → proposer d'annuler toute la vente (sinon les chiffres ne correspondent plus)
+(() => { const d0 = cashDel; cashDel = function (id) { const x = (biz.cash || []).find(y => y.id === id), m = x?.doc && (CM?.mv || []).find(v => v.t === 'sale' && v.num === x.doc);
+  if (m) { if (confirm(`Ce mouvement vient du reçu ${m.num}.\n\nAnnuler toute la vente ? (le stock revient et son bénéfice est retiré — conseillé)`)) return cmCancelSale(m.id, true); }
+  return d0.apply(this, arguments); }; })();
+// 🗑️ aussi dans « Dernières ventes » (Aujourd'hui) et sous le Bilan du jour
+(() => { const j0 = cmJour; cmJour = function (el) { const r = j0.apply(this, arguments); try { const S = CM.mv.filter(m => m.t === 'sale'); el.querySelectorAll('.bizrow').forEach(row => { const n = row.querySelector('b')?.textContent, m = S.find(v => v.num === n); if (!m || row.querySelector('.bizdel')) return; const b = document.createElement('button'); b.type = 'button'; b.className = 'bizdel'; b.textContent = '🗑️'; b.setAttribute('aria-label', 'Annuler la vente'); b.onclick = e => { e.stopPropagation(); cmCancelSale(m.id); }; row.appendChild(b); }); } catch (e) {} return r; }; })();
+(() => { const b0 = cmBilan; cmBilan = async function (day) { const r = await b0.apply(this, arguments); try { const B = $('modal-box'), S = CM.mv.filter(m => m.t === 'sale' && m.day === day); if (B && S.length && !$('cm-bil-del')) { const d = document.createElement('div'); d.id = 'cm-bil-del'; d.style.marginTop = '10px';
+  d.innerHTML = `<button type="button" class="soft" style="width:100%" onclick="caisseDetail('${day}','${day}')">🔎 Détail des ventes · 🗑️ annuler une vente</button>`; B.appendChild(d); } } catch (e) {} return r; }; })();
 
 // ===================== ✨ STYLE « ÉLÉGANT » POUR LES PLANNERS + 💍 PLANNER DE MARIAGE (c172) =====================
 // Style haut de gamme (comme les planners qui se vendent le mieux) : couleurs douces, titres en capitales fines (Cinzel),
