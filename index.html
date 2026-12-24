@@ -22290,6 +22290,38 @@ function pvvLis(i, who) { const p = pvvPropK(who), L = p === 'carnet' ? ['notes'
   return `<div style="margin:6px 0"><small class="mt" style="font-weight:700">🤲 Gestes du podcast</small><div class="afchips" style="margin-top:3px">${ch(m === 'vivant', "pvvSet('gpose',2)", '🎤 Vivants (vraie interview)')}${ch(m === 'pose', "pvvSet('gpose',1)", '🧘 Posés')}${ch(m === 'style', "pvvSet('gpose',0)", '🗣️ Comme le style des gestes')}</div>
   <small class="mt">${m === 'vivant' ? 'Celui qui parle « pense avec ses mains » (main sur la poitrine, main ouverte, compte deux points…), regarde l’autre ; celui qui écoute a une occupation (prend des notes, main au menton, hoche la tête). Jamais la main devant la bouche.' : m === 'pose' ? 'Mains au repos, un seul geste lent, jamais sur le visage ; après la phrase, la personne reste calme et sourit.' : ''}</small>${m === 'style' && typeof gstStyleBox === 'function' ? gstStyleBox('pod') : ''}${props('propA', N.a)}${props('propB', N.b)}</div>`; }; })();
 
+// ===================== c208 : 💵 CAISSE — VRAI BÉNÉFICE =====================
+// Avant : « Bénéfice du jour » = argent entré − argent sorti (achats de stock compris) : ce n'était pas un bénéfice.
+// Maintenant : Bénéfice sur ventes = prix de vente − prix d'achat des articles vendus (ex. riz acheté 18 $, vendu 19,50 $ → 1,50 $) ;
+// Dépenses = sorties SANS les achats de stock (sinon la marchandise serait comptée deux fois) ; Bénéfice net = bénéfice sur ventes − dépenses ;
+// Reste en caisse = tout l'argent entré − tout l'argent sorti (l'ancien chiffre, sous son vrai nom).
+function cashSum2(from, to) { const C = biz.pro.cur, cv = (v, c) => { const r = conv(v, c, C); return r == null || isNaN(r) ? v : r; }; let i = 0, o = 0, stk = 0, exp = 0, prof = 0, miss = 0, man = 0;
+  const mv = (typeof CM === 'object' && Array.isArray(CM.mv) ? CM.mv : []).filter(m => m.t === 'sale' && m.day >= from && m.day <= to), nums = new Set(mv.map(m => m.num));
+  mv.forEach(m => { if (m.profit != null) prof += cv(m.profit, m.cur); if (m.miss) miss++; });
+  (biz.cash || []).forEach(x => { const d = (typeof cmDay === 'function' ? cmDay(x.date) : x.date.slice(0, 10)); if (d < from || d > to) return; const v = cv(x.amt, x.cur);
+    if (x.type === 'in') { i += v; if (!x.doc || !nums.has(x.doc)) man++; } else { o += v; if (x.stk) stk += v; else exp += v; } });
+  return { i: r2(i), o: r2(o), reste: r2(i - o), stk: r2(stk), exp: r2(exp), prof: r2(prof), net: r2(prof - exp), miss, man, n: mv.length }; }
+function bizCaisse(el) {
+  const C = biz.pro.cur, t = today(), m0 = t.slice(0, 8) + '01', D = cashSum2(t, t), M = cashSum2(m0, t);
+  const days = [...Array(7)].map((_, k) => { const d = new Date(Date.now() - (6 - k) * 864e5).toISOString().slice(0, 10); return { d, v: cashSum(d, d).i }; }), mx = Math.max(1, ...days.map(x => x.v));
+  const owed = biz.cli.reduce((a, c) => a + Math.max(0, cliBal(c)), 0);
+  const warn = S => [S.miss ? `${S.miss} vente${S.miss > 1 ? 's' : ''} avec des articles sans prix d’achat` : '', S.man ? `${S.man} entrée${S.man > 1 ? 's' : ''} notée${S.man > 1 ? 's' : ''} à la main (➕ Vente, factures, remboursements…)` : ''].filter(Boolean).join(' · ');
+  const wD = warn(D), wM = warn(M);
+  el.innerHTML = `<button type="button" class="cmban" style="background:#EFF6FF;color:#1D4ED8" onclick="cmBilan(cmToday())">📄 Bilan du jour : voir, imprimer, envoyer sur WhatsApp →</button><div class="bizcards"><div class="bizcard g"><small>Ventes aujourd’hui</small><b>${fmtM(D.i, C)}</b></div><div class="bizcard r"><small>Dépenses aujourd’hui</small><b>${fmtM(D.exp, C)}</b>${D.stk ? `<small style="font-size:11px">+ achats de stock : ${fmtM(D.stk, C)}</small>` : ''}</div>
+    <div class="bizcard ${D.prof >= 0 ? 'g' : 'r'}"><small>Bénéfice sur ventes</small><b>${fmtM(D.prof, C)}</b><small style="font-size:11px">prix de vente − prix d’achat</small></div><div class="bizcard ${D.net >= 0 ? 'g' : 'r'}"><small>Bénéfice net du jour</small><b>${fmtM(D.net, C)}</b><small style="font-size:11px">bénéfice sur ventes − dépenses</small></div>
+    <div class="bizcard wide" style="background:#F9FAFB;border-color:#E5E7EB"><small>💵 Reste en caisse aujourd’hui (tout ce qui est entré − tout ce qui est sorti)</small><b style="color:${D.reste >= 0 ? '#111827' : '#DC2626'}">${fmtM(D.reste, C)}</b></div></div>
+    ${wD ? `<p style="margin:6px 2px 0;font-size:12px;color:#92400E;background:#FFFBEB;border-radius:10px;padding:7px 9px">⚠️ Bénéfice incomplet : ${wD}. Leur bénéfice n’est pas compté. Mettez le prix d’achat dans 📦 Articles et vendez avec la caisse de 🛒 Vendre.</p>` : ''}
+    <div class="box"><div class="row"><b>Ce mois-ci</b><small class="mt">${new Date().toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}</small></div>
+      <div class="bizm"><span>Ventes <b>${fmtM(M.i, C)}</b></span><span>Dépenses <b>${fmtM(M.exp, C)}</b></span><span>Bénéfice sur ventes <b class="${M.prof >= 0 ? 'ok' : 'ko'}">${fmtM(M.prof, C)}</b></span><span>Bénéfice net <b class="${M.net >= 0 ? 'ok' : 'ko'}">${fmtM(M.net, C)}</b></span><span>Achats de stock <b>${fmtM(M.stk, C)}</b></span><span>Reste en caisse <b class="${M.reste >= 0 ? 'ok' : 'ko'}">${fmtM(M.reste, C)}</b></span></div>
+      ${wM ? `<small class="mt">⚠️ ${wM} : bénéfice non compté.</small>` : ''}
+      <div class="bizbars">${days.map(x => `<div title="${fdate(x.d)} : ${fmtM(x.v, C)}"><i style="height:${Math.max(3, x.v / mx * 100)}%"></i><small>${new Date(x.d + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'short' }).slice(0, 3)}</small></div>`).join('')}</div>
+      ${owed > 0 ? `<p class="bizowe" onclick="bizTab='carnet';bizRender()">📒 Vos clients vous doivent <b>${fmtM(owed, C)}</b> →</p>` : ''}</div>
+    <div class="grid2"><button class="pill" onclick="cashModal('in')">➕ Vente</button><button class="soft" style="background:#FEE2E2;color:#991B1B" onclick="cashModal('out')">➖ Dépense</button></div>
+    <h3 style="margin:16px 0 8px">Derniers mouvements</h3>
+    ${biz.cash.length ? biz.cash.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 60).map(x => `<div class="bizrow"><span class="bizdot ${x.type}">${x.type === 'in' ? '↑' : '↓'}</span><div><b>${esc(x.note || (x.type === 'in' ? 'Vente' : 'Dépense'))}</b><small>${fdate(x.date.slice(0, 10))}${x.doc ? ' · ' + esc(x.doc) : ''}${x.stk ? ' · 📦 achat de stock' : ''}</small></div><b class="${x.type === 'in' ? 'ok' : 'ko'}">${x.type === 'in' ? '+' : '-'}${fmtM(x.amt, x.cur)}</b><button type="button" class="bizdel" onclick="cashDel('${x.id}')" aria-label="Supprimer">🗑️</button></div>`).join('')
+      : empty('📊', 'Aucun mouvement', 'Ajoutez une vente ou une dépense. Les factures payées s’ajoutent toutes seules.')}`;
+}
+
 // ===================== ✨ STYLE « ÉLÉGANT » POUR LES PLANNERS + 💍 PLANNER DE MARIAGE (c172) =====================
 // Style haut de gamme (comme les planners qui se vendent le mieux) : couleurs douces, titres en capitales fines (Cinzel),
 // un mot en écriture manuscrite (Great Vibes), étiquettes en petites capitales espacées (Montserrat), traits fins, cases rondes,
