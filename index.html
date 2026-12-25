@@ -22384,6 +22384,32 @@ async function cmCancelSale(id, noAsk) { const m = CM.mv.find(x => x.id === id &
 (() => { const b0 = cmBilan; cmBilan = async function (day) { const r = await b0.apply(this, arguments); try { const B = $('modal-box'), S = CM.mv.filter(m => m.t === 'sale' && m.day === day); if (B && S.length && !$('cm-bil-del')) { const d = document.createElement('div'); d.id = 'cm-bil-del'; d.style.marginTop = '10px';
   d.innerHTML = `<button type="button" class="soft" style="width:100%" onclick="caisseDetail('${day}','${day}')">🔎 Détail des ventes · 🗑️ annuler une vente</button>`; B.appendChild(d); } } catch (e) {} return r; }; })();
 
+// ===================== c210 : ⚡ REÇU RAPIDE = VRAIE VENTE (comme 🛒 Vendre) =====================
+// Avant : le Reçu rapide faisait seulement un reçu + une entrée de caisse (stock, ventes et bénéfice pas mis à jour).
+// Maintenant : le champ « Article » propose vos articles ; un reçu validé passe par la MÊME vente que 🛒 Vendre
+// (stock diminué, vente et bénéfice comptés, argent en caisse, visible dans Aujourd'hui / Détail / Bilan, annulable).
+// Un article tapé à la main compte aussi dans les ventes, avec « prix d'achat inconnu » (+ bouton pour l'ajouter aux articles).
+const rcArtOf = name => { const n = cmNorm(name); return n ? (CM?.art || []).find(a => !a.off && cmNorm(a.name) === n) : null; };
+const rcPrice = (a, cur) => { const c = cmCur(a); if (c === cur) return +a.price || 0; const v = conv(+a.price || 0, c, cur); return v ? cmRound(v, cur) : 0; };
+(() => { const s0 = tixSet; tixSet = function (i, k, v, isName) { const it = tixEd.items[i]; if (isName) { const a = rcArtOf(v); if (a) { it.aid = a.id; const p = rcPrice(a, tixEd.cur); if (p) { it.price = p; const ins = document.querySelectorAll('#tix-items .tixit')[i]?.querySelectorAll('input'); if (ins) ins[2].value = p; } } else delete it.aid; }
+  const r = s0.apply(this, arguments); rcBadges(); return r; }; })();
+function rcBadges() { const rows = document.querySelectorAll('#tix-items .tixit'); rows.forEach((row, i) => { const it = tixEd.items[i]; if (!it) return; let b = row.nextElementSibling; if (!b || !b.classList.contains('rcb')) { b = document.createElement('div'); b.className = 'rcb'; b.style.cssText = 'font-size:11px;margin:-2px 0 8px 4px'; row.after(b); }
+  const a = it.aid && CM.art.find(x => x.id === it.aid), q = +it.qty || 0;
+  b.innerHTML = !String(it.name || '').trim() ? '' : a ? `<span style="color:#047857">📦 Article lié${a.qty != null ? ` · ${a.qty} en stock` : ''}${a.buy != null && a.buy !== '' ? ' · bénéfice compté' : ' · <span style="color:#B45309">sans prix d’achat</span>'}</span>${a.qty != null && q > a.qty ? ` <b style="color:#DC2626">⚠️ il ne reste que ${a.qty}</b>` : ''}`
+    : `<span style="color:#B45309">✍️ Tapé à la main : prix d’achat inconnu (bénéfice non compté)</span> <button type="button" class="soft" style="padding:1px 7px;font-size:11px" onclick="rcAddArt(${i})">➕ Ajouter aux articles</button>`; }); }
+function rcAddArt(i) { const it = tixEd.items[i]; if (!it) return; cmEdit('', String(it.name || '').trim()); setTimeout(() => { if ($('cm-p') && it.price) $('cm-p').value = it.price; if ($('cm-c')) $('cm-c').value = tixEd.cur; }, 80); }
+(() => { const r0 = bizRecu; bizRecu = function (el) { const r = r0.apply(this, arguments); try { const dl = $('tix-names'); if (dl) { const A = (CM?.art || []).filter(a => !a.off), seen = new Set(A.map(a => cmNorm(a.name)));
+  dl.innerHTML = A.map(a => `<option value="${esc(a.name)}" label="${esc(fmtM(+a.price || 0, cmCur(a)))}${a.qty != null ? ' · ' + a.qty + ' en stock' : ''}">`).join('') + Object.keys(biz.tixItems || {}).filter(n => !seen.has(cmNorm(n))).map(n => `<option value="${esc(n)}">`).join(''); }
+  tixEd.items.forEach(it => { if (!it.aid) { const a = rcArtOf(it.name); if (a) it.aid = a.id; } }); rcBadges();
+  const p = [...el.querySelectorAll('p.mt')].find(x => /ajouté automatiquement à votre caisse/.test(x.textContent)); if (p) p.textContent = 'Comme 🛒 Vendre : le stock baisse, la vente et le bénéfice sont comptés, l’argent va dans la caisse.'; } catch (e) {} return r; }; })();
+// valider : même vente que 🛒 Vendre (cmSell), sans toucher au panier de Vendre
+tixSave = async function () { const T = tixEd, items = T.items.filter(it => String(it.name).trim() && (+it.qty || 0) > 0 && (+it.price || 0) > 0).map(it => { const a = it.aid && CM.art.find(x => x.id === it.aid); return { aid: a ? a.id : null, name: a ? a.name : String(it.name).trim(), qty: +it.qty, price: +it.price }; });
+  if (!items.length) return toast('Ajoutez au moins un article avec son prix.');
+  const low = items.map(i => { const a = i.aid && CM.art.find(x => x.id === i.aid); return a && a.qty != null && i.qty > a.qty ? `${a.name} : il ne reste que ${a.qty}` : ''; }).filter(Boolean);
+  if (low.length && !confirm(`⚠️ Stock insuffisant :\n${low.join('\n')}\n\nVendre quand même ?`)) return;
+  const keep = CM.cart; CM.cart = { items, cur: T.cur, mode: T.mode || 'Cash', client: String(T.client || ''), phone: String(T.phone || '') };
+  try { await cmSell(); } finally { const done = !CM.cart.items.length; CM.cart = keep || cmNewCart(); if (done) { tixEd = tixNew(); if (bizTab === 'recu') bizRender(); } } };
+
 // ===================== ✨ STYLE « ÉLÉGANT » POUR LES PLANNERS + 💍 PLANNER DE MARIAGE (c172) =====================
 // Style haut de gamme (comme les planners qui se vendent le mieux) : couleurs douces, titres en capitales fines (Cinzel),
 // un mot en écriture manuscrite (Great Vibes), étiquettes en petites capitales espacées (Montserrat), traits fins, cases rondes,
