@@ -3065,7 +3065,7 @@ function bizCaisse(el) {
     <div class="grid2"><button class="pill" onclick="cashModal('in')">➕ Vente</button><button class="soft" style="background:#FEE2E2;color:#991B1B" onclick="cashModal('out')">➖ Dépense</button></div>
     <h3 style="margin:16px 0 8px">Derniers mouvements</h3>
     ${biz.cash.length ? biz.cash.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 60).map(x => `<div class="bizrow"><span class="bizdot ${x.type}">${x.type === 'in' ? '↑' : '↓'}</span><div><b>${esc(x.note || (x.type === 'in' ? 'Vente' : 'Dépense'))}</b><small>${fdate(x.date.slice(0, 10))}${x.doc ? ' · ' + esc(x.doc) : ''}</small></div><b class="${x.type === 'in' ? 'ok' : 'ko'}">${x.type === 'in' ? '+' : '-'}${fmtM(x.amt, x.cur)}</b><button type="button" class="bizdel" onclick="cashDel('${x.id}')" aria-label="Supprimer">🗑️</button></div>`).join('')
-      : empty('📊', 'Aucun mouvement', 'Ajoutez une vente ou une dépense. Les factures payées s’ajoutent toutes seules.')}`;
+      : empty('📊', 'Aucun mouvement', 'Ajoutez une vente ou une dépense.')}`;
 }
 function cashModal(type) {
   openM(`<h3>${type === 'in' ? '➕ Nouvelle vente' : '➖ Nouvelle dépense'}</h3>
@@ -3447,7 +3447,7 @@ function cmBilanRows(B) { const R = [], kv = (a, b, col, sub) => R.push({ k: 'kv
   sec('💰 Ventes'); kv(`Ventes (${B.S.n})`, cmMoney(B.S.by), '#16A34A');
   PAY_ALL.forEach(m => { if (B.S.mode[m]) kv('   ' + m, cmMoney(B.S.mode[m]), null, 1); });
   kv('Bénéfice réel', cmMoney(B.S.prof), Object.values(B.S.prof).some(v => v < 0) ? '#DC2626' : '#16A34A'); if (B.S.miss) note(`${B.S.miss} vente(s) contiennent des articles sans prix d’achat : leur bénéfice n’est pas compté.`);
-  if (B.fac.length) kv(`Factures émises (${B.fac.length})`, cmMoney(B.facT));
+  if (B.fac.filter(d => !d.indep).length) kv(`Factures émises (${B.fac.length})`, cmMoney(B.facT));
   sec('📦 Stock'); kv(`Achats de stock (${B.ins.length})`, cmMoney(B.inT)); B.ins.slice(0, 12).forEach(m => kv('   ' + m.qty + ' × ' + m.name, fmtM(m.total, m.cur), null, 1));
   if (B.top.length) { kv('Les plus vendus', ''); B.top.forEach(t => kv('   ' + t.n, '× ' + t.q, null, 1)); }
   kv('À racheter', B.low.length ? String(B.low.length) : 'rien', B.low.length ? '#D97706' : null); B.low.slice(0, 10).forEach(a => kv('   ' + a.name, a.qty <= 0 ? 'épuisé' : 'reste ' + a.qty, '#D97706', 1));
@@ -5223,7 +5223,7 @@ function tixAgain(id) { const t = biz.tix.find(x => x.id === id); tixEd = { ...t
 function tixDel(id) { if (!confirm('Supprimer ce reçu ? (la caisse n’est pas modifiée)')) return; biz.tix = biz.tix.filter(x => x.id !== id); bizSave(); closeM(); bizRender(); }
 async function tixRender(t) {
   const P = biz.pro, S = P.tix || { st: 'ticket', col: P.color || '#16A34A' }, st = S.st, col = S.col, W = 760, M = 54, dark = st === 'luxe';
-  const [logo, stamp] = await Promise.all([loadImg(P.logo), loadImg(P.stamp)]), qr = me?.username ? stuQR(location.origin + '/v/' + me.username) : null;
+  const [logo, stamp, sign] = await Promise.all([loadImg(P.logo), loadImg(P.stamp), loadImg(P.sign)]), qr = me?.username ? stuQR(location.origin + '/v/' + me.username) : null;
   const ser = st === 'luxe', F = (w, px) => `${w} ${px}px ${ser ? 'Georgia, "Times New Roman", serif' : 'Arial, Helvetica, sans-serif'}`, MONO = (w, px) => `${w} ${px}px "Courier New", Courier, monospace`;
   const fg = dark ? '#F5F5F4' : '#111827', mu = dark ? '#A8A29E' : '#6B7280', gold = '#D4AF37', acc = dark ? gold : col;
   let bandH = 300, hb = 300; const draw = (x, H) => {
@@ -5255,8 +5255,8 @@ async function tixRender(t) {
     else { x.fillStyle = dark ? gold : col; vidRR(x, M, y, W - 2 * M, 90, 20); x.fill(); x.fillStyle = dark ? '#0C0A09' : '#fff'; x.font = F('bold', 28); x.fillText('TOTAL', M + 28, y + 56); x.textAlign = 'right'; x.font = F('bold', 44); x.fillText(fmtM(tot, t.cur), W - M - 28, y + 60); x.textAlign = 'left'; y += 110; }
     x.textAlign = 'center'; x.fillStyle = mu; x.font = F('italic', 19); vidWrap(x, mWords(tot, t.cur), W - 2 * M, 2).forEach(l => { y += 26; x.fillText(l, W / 2, y); }); y += 40;
     x.fillStyle = fg; x.font = F('bold', 23); x.fillText(`✔ Payé par ${t.mode}`, W / 2, y); y += 20;
-    if (stamp) { const s = Math.min(170 / stamp.width, 170 / stamp.height); x.save(); x.globalAlpha = 0.85; x.translate(W - M - 90, y + 70); x.rotate(-0.15); x.drawImage(stamp, -stamp.width * s / 2, -stamp.height * s / 2, stamp.width * s, stamp.height * s); x.restore(); }
-    y += 40; x.fillStyle = acc; x.font = F('bold', 30); x.fillText('Merci pour votre achat ! 🙏', W / 2, y + 20); y += 46;
+    if (sign) { const s2 = Math.min(230 / sign.width, 95 / sign.height), sw = sign.width * s2, sh = sign.height * s2, cx = stamp ? W - M - 90 - 190 : W / 2; x.drawImage(sign, cx - sw / 2, y + 72 - sh / 2, sw, sh); x.save(); x.fillStyle = mu; x.font = F('normal', 15); x.textAlign = 'center'; x.fillText('Signature', cx, y + 140); x.restore(); } if (stamp) { const s = Math.min(170 / stamp.width, 170 / stamp.height); x.save(); x.globalAlpha = 0.85; x.translate(W - M - 90, y + 70); x.rotate(-0.15); x.drawImage(stamp, -stamp.width * s / 2, -stamp.height * s / 2, stamp.width * s, stamp.height * s); x.restore(); }
+    y += 40 + (sign ? 130 : 0); x.fillStyle = acc; x.font = F('bold', 30); x.fillText('Merci pour votre achat ! 🙏', W / 2, y + 20); y += 46;
     if (qr) { y += 20; x.fillStyle = '#fff'; vidRR(x, W / 2 - 80, y - 10, 160, 160, 12); x.fill(); x.imageSmoothingEnabled = false; x.drawImage(qr, W / 2 - 70, y, 140, 140); x.imageSmoothingEnabled = true; y += 172; x.fillStyle = mu; x.font = F('normal', 19); x.fillText('Scannez : ma boutique en ligne', W / 2, y); y += 10; }
     x.font = F('normal', 16); x.fillStyle = mu; x.globalAlpha = 0.8; x.fillText('Reçu établi avec SocialPages', W / 2, y + 36); x.globalAlpha = 1; y += 60;
     if (st === 'wax') y += 40; else if (st === 'ticket') y += 20;
@@ -5498,14 +5498,14 @@ async function docSave() {
   const isNew = !d.id, c = docCalc(d);
   if (isNew) { const y = d.date.slice(0, 4), k = d.type + y; biz.seq[k] = (biz.seq[k] || 0) + 1; d.num = `${d.type}-${y}-${String(biz.seq[k]).padStart(4, '0')}`; d.id = bid(); d.created = new Date().toISOString(); biz.docs.push(d); }
   else { const i = biz.docs.findIndex(x => x.id === d.id); if (i >= 0) biz.docs[i] = d; }
-  const fx = [];
-  if (isNew && d.type !== 'PRO') {
+  const fx = []; if (isNew) d.indep = 1;
+  if (isNew && d.type !== 'PRO' && !d.indep) {
     if (c.paid > 0) { biz.cash.push({ id: bid(), type: 'in', amt: c.paid, cur: d.cur, note: `${DOCT[d.type].n} – ${d.client.name}`, doc: d.num, date: d.date + 'T' + new Date().toTimeString().slice(0, 8) }); fx.push('caisse'); }
     if (d.type === 'FAC' && c.rest > 0) { const cl = cliGet(d.client.name, d.client.phone); cl.ops.push({ id: bid(), date: new Date().toISOString(), amt: c.rest, cur: d.cur, note: 'Reste à payer', doc: d.num }); fx.push('carnet'); }
     d.stockDone = 1; cmDocStock(d);
   }
   bizSave();
-  if (isNew && d.type !== 'PRO') { let n = 0; for (const it of d.items) { if (!it.pid) continue; const p = bizProds.find(x => x.id === it.pid) || prods.find(x => x.id === it.pid); const s = p && getMeta(p.description).s; if (s === undefined || s === null) continue; if (await stockSet(it.pid, Math.max(0, s - Math.ceil(it.qty)), true)) n++; } if (n) fx.push('stock'); }
+  if (isNew && d.type !== 'PRO' && !d.indep) { let n = 0; for (const it of d.items) { if (!it.pid) continue; const p = bizProds.find(x => x.id === it.pid) || prods.find(x => x.id === it.pid); const s = p && getMeta(p.description).s; if (s === undefined || s === null) continue; if (await stockSet(it.pid, Math.max(0, s - Math.ceil(it.qty)), true)) n++; } if (n) fx.push('stock'); }
   if (fx.length) toast('✅ Enregistré · mis à jour : ' + fx.join(', '), 4000); else toast('✅ Enregistré');
   bizRender(); docView(d.id);
 }
@@ -5554,8 +5554,8 @@ function docPay(id) {
 function docPayOk(id) {
   const d = biz.docs.find(x => x.id === id), c = docCalc(d), v = parseFloat(String($('pay-amt')?.value || '').replace(/\s/g, '').replace(',', '.')), a = Math.min(c.rest, r2(v));
   if (!(a > 0)) return toast('Entrez un montant valide (ex : 500 ou 250,50).');
-  d.paid = r2((+d.paid || 0) + a); biz.cash.push({ id: bid(), type: 'in', amt: a, cur: d.cur, note: `Paiement ${d.num} – ${d.client.name}`, doc: d.num, date: new Date().toISOString() });
-  const cl = cliFind(d.client.name, d.client.phone); if (cl) cl.ops.push({ id: bid(), date: new Date().toISOString(), amt: -a, cur: d.cur, note: 'Paiement', doc: d.num });
+  d.paid = r2((+d.paid || 0) + a); if (!d.indep) biz.cash.push({ id: bid(), type: 'in', amt: a, cur: d.cur, note: `Paiement ${d.num} – ${d.client.name}`, doc: d.num, date: new Date().toISOString() });
+  const cl = !d.indep && cliFind(d.client.name, d.client.phone); if (cl) cl.ops.push({ id: bid(), date: new Date().toISOString(), amt: -a, cur: d.cur, note: 'Paiement', doc: d.num });
   delete docCache[id]; bizSave(); toast(`✅ Paiement de ${fmtM(a, d.cur)} enregistré`); bizRender(); docView(id);
 }
 function docConvert(id) { const s = biz.docs.find(x => x.id === id); docEd = { ...JSON.parse(JSON.stringify(s)), id: '', num: '', type: 'FAC', date: today(), due: '', paid: 0, from: s.num }; docEdit(); }
@@ -22356,7 +22356,7 @@ function bizCaisse(el) {
     <small class="mt" style="display:block;margin-top:4px">Pour une vente avec bénéfice, utilisez 🛒 Vendre. « ➕ Autre entrée » = argent reçu sans article (service, remboursement…).</small>
     <h3 style="margin:16px 0 8px">Derniers mouvements</h3>
     ${biz.cash.length ? biz.cash.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 60).map(x => `<div class="bizrow"><span class="bizdot ${x.type}">${x.type === 'in' ? '↑' : '↓'}</span><div><b>${esc(x.note || (x.type === 'in' ? 'Entrée' : 'Dépense'))}</b><small>${fdate(x.date.slice(0, 10))}${x.doc ? ' · ' + esc(x.doc) : ''}${x.stk ? ' · 📦 achat de stock' : ''}</small></div><b class="${x.type === 'in' ? 'ok' : 'ko'}">${x.type === 'in' ? '+' : '-'}${fmtM(x.amt, x.cur)}</b><button type="button" class="bizdel" onclick="cashDel('${x.id}')" aria-label="Supprimer">🗑️</button></div>`).join('')
-      : empty('📊', 'Aucun mouvement', 'Vendez avec 🛒 Vendre, ou ajoutez une dépense. Les factures payées s’ajoutent toutes seules.')}`;
+      : empty('📊', 'Aucun mouvement', 'Vendez avec 🛒 Vendre ou ⚡ Reçu rapide, ou ajoutez une dépense.')}`;
 }
 // ---- 🔎 détail : chaque vente, chaque article : vente − achat = bénéfice
 function caisseDetail(from, to) { const R = caisseData(from, to), L = R.sales.slice().sort((a, b) => b.date.localeCompare(a.date));
@@ -22409,6 +22409,33 @@ tixSave = async function () { const T = tixEd, items = T.items.filter(it => Stri
   if (low.length && !confirm(`⚠️ Stock insuffisant :\n${low.join('\n')}\n\nVendre quand même ?`)) return;
   const keep = CM.cart; CM.cart = { items, cur: T.cur, mode: T.mode || 'Cash', client: String(T.client || ''), phone: String(T.phone || '') };
   try { await cmSell(); } finally { const done = !CM.cart.items.length; CM.cart = keep || cmNewCart(); if (done) { tixEd = tixNew(); if (bizTab === 'recu') bizRender(); } } };
+
+// ===================== c211 : 💾 SAUVEGARDE SANS SERVEUR (rien chez Supabase ni Cloudflare) =====================
+// 1) fichier plus léger (photos des articles réduites dans la sauvegarde, pas dans le téléphone) ;
+// 2) voyant 🟢 / 🟠 / 🔴 dans « Aujourd'hui » ; 3) rappel en fermant la journée ; 4) restauration facile (nouveau téléphone).
+// Le fichier part où l'utilisateur veut (WhatsApp, Drive, Gmail) grâce au partage du téléphone.
+function bakImg(src, max = 320) { return new Promise(res => { if (!src || !/^data:image/.test(src) || src.length < 40000) return res(src); const im = new Image(); im.onload = () => { const s = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * s); c.height = Math.round(im.height * s); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); try { const o = c.toDataURL('image/jpeg', 0.72); res(o.length < src.length ? o : src); } catch (e) { res(src); } }; im.onerror = () => res(src); im.src = src; }); }
+cmBakFile = async function () { if (CM.saveT) cmFlush(); const mv = (await cmTx('mv', 'readonly', s => s.getAll())) || [], art = [];
+  for (const a of CM.art) art.push(a.photo ? { ...a, photo: await bakImg(a.photo) } : a);
+  const j = { app: 'SocialPages', kind: 'commerce', v: 2, date: new Date().toISOString(), user: me?.username || '', data: biz, art, mv };
+  return new File([JSON.stringify(j)], `socialpages-commerce-${cmToday()}.json`, { type: 'application/json' }); };
+const bakDays = () => { const t = +biz.lastBak || 0; return t ? Math.floor((Date.now() - t) / 864e5) : null; };
+const bakHasData = () => (CM?.art || []).length > 0 || (biz.cash || []).length > 0 || (biz.docs || []).length > 0;
+function bakState() { const d = bakDays(); return d == null ? ['🔴', 'Jamais sauvegardé', '#FEF2F2', '#B91C1C'] : d <= 3 ? ['🟢', d === 0 ? 'Sauvegardé aujourd’hui' : `Sauvegardé il y a ${d} jour${d > 1 ? 's' : ''}`, '#ECFDF5', '#047857'] : d <= 7 ? ['🟠', `Dernière sauvegarde il y a ${d} jours`, '#FFFBEB', '#B45309'] : ['🔴', `Dernière sauvegarde il y a ${d} jours`, '#FEF2F2', '#B91C1C']; }
+function bakBanner(close) { const [dot, txt, bg, fg] = bakState(), d = bakDays(); if (close && d != null && d <= 2) return '';
+  return `<div id="bak-banner" style="margin:8px 0;padding:9px 11px;border-radius:12px;background:${bg};color:${fg};display:flex;align-items:center;gap:8px;cursor:pointer" onclick="cmBakOut(0)"><span style="font-size:18px">${dot}</span><div style="flex:1;font-size:13px"><b>${txt}</b><br><small>${close ? 'Avant de partir : envoyez une sauvegarde (WhatsApp à vous-même, Drive…). Si le téléphone est perdu, vous ne perdez rien.' : 'Touchez pour envoyer une sauvegarde (WhatsApp, Drive…).'}</small></div><b style="font-size:13px">📤</b></div>`; }
+// 🟢🟠🔴 dans « Aujourd'hui » (+ restauration si le commerce est vide : nouveau téléphone)
+(() => { const j0 = cmJour; cmJour = function (el) { const r = j0.apply(this, arguments); try { if (!el.querySelector('#bak-banner')) { const d = document.createElement('div');
+  d.innerHTML = bakHasData() ? bakBanner(0) : `<div id="bak-banner" style="margin:8px 0;padding:10px 12px;border-radius:12px;background:#EFF6FF;color:#1D4ED8;cursor:pointer" onclick="cmRestore()"><b>📲 Nouveau téléphone ?</b><br><small>Touchez ici et choisissez votre fichier de sauvegarde (reçu sur WhatsApp, Drive ou Gmail) : articles, ventes, caisse, carnet et factures reviennent.</small></div>`;
+  const first = el.querySelector('.bizcards') || el.firstElementChild; first ? first.after(d.firstElementChild) : el.prepend(d.firstElementChild); } } catch (e) {} return r; }; })();
+// rappel en fermant la journée (ajouté au bilan qui s'ouvre)
+let bakClose = 0;
+(() => { const c0 = cmClose; cmClose = function () { bakClose = 1; return c0.apply(this, arguments); }; })();
+(() => { const b0 = cmBilan; cmBilan = async function () { const r = await b0.apply(this, arguments); try { if (bakClose && bakHasData()) { const B = $('modal-box'), h = bakBanner(1); if (B && h && !B.querySelector('#bak-banner')) { const d = document.createElement('div'); d.innerHTML = h; const t = B.querySelector('h3'); t ? t.after(d.firstElementChild) : B.prepend(d.firstElementChild); } } } catch (e) {} bakClose = 0; return r; }; })();
+// restauration accessible depuis la fenêtre de sauvegarde
+(() => { const b0 = cmBackup; cmBackup = function () { const r = b0.apply(this, arguments); try { const B = $('modal-box'); if (B && !$('bak-rest')) { const d = document.createElement('div'); d.id = 'bak-rest'; d.style.marginTop = '10px';
+  d.innerHTML = `<p class="mt" style="font-size:12px;margin:0 0 6px">📦 Fichier léger : les photos des articles y sont réduites (elles restent en grand dans ce téléphone).</p><button class="soft" style="width:100%" onclick="cmRestore()">📥 Restaurer une sauvegarde (nouveau téléphone)</button>`;
+  const g = B.querySelector('.pbtn.gray'); g ? g.before(d) : B.appendChild(d); } } catch (e) {} return r; }; })();
 
 // ===================== ✨ STYLE « ÉLÉGANT » POUR LES PLANNERS + 💍 PLANNER DE MARIAGE (c172) =====================
 // Style haut de gamme (comme les planners qui se vendent le mieux) : couleurs douces, titres en capitales fines (Cinzel),
